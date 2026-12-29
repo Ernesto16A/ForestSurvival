@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Field prototype</title>
+<meta name="claude:search" content="A playable 3D prototype in the browser: a traveller with nothing on them starts in a low-poly forest of pines, birches and ferns, and walks, runs and jumps through it, picking up sticks and stones by hand, placing blueprints from a build menu on a 1 metre grid, making an axe, a hammer, a shovel and a pickaxe of stone, iron or steel, and swords, at a crafting table from what they lay on it, taking finished buildings apart with the hammer, with tools that wear out, placing logs on a sawmill that saws them into planks or sticks, felling trees, mining stone, iron ore and coal, melting the ore into iron bars in a stone furnace, digging holes with the shovel and planting saplings that grow into new trees and berry bushes, carrying logs, building a house of their own design from foundations, walls, doors, windows, floors, stairs and roofs, sleeping in a bed, hanging tools on racks, building a wooden handcart that is loaded by hand and pulled along, building a bigger horse cart and buying a horse at the market to ride, trotting or galloping, and to harness to that cart, driven from the seat, building a factory that turns iron bars and planks into beams, wheels, engines and body panels, assembling a truck from those parts, loading its bed and driving it, building a trailer, loading it and hitching it to the truck, building a semi-truck with a long semi-trailer, breaking stones with the pickaxe at a stone mine that slowly grows back, building a market stall with a marked parking area where logs, planks, stones, sticks, iron, carts and trucks are sold for money and saplings are bought, picking and eating berries and drinking from a pond or a well they build to survive, out to endless meadows. First or third-person camera, a day and night cycle with a clock. The game saves itself, and earlier games can be loaded. The opening of a transporting and survival game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@500&display=swap">
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:#e9cf9c;color:#2b2114;font:500 17px/1.45 Barlow,system-ui,sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline:none}
+.panel{--b:clamp(16px,5vh,80px);position:fixed;left:clamp(16px,5vw,72px);bottom:var(--b);width:min(370px,calc(100vw - 32px));max-height:calc(100vh - var(--b) - 16px);overflow:auto;padding:24px;background:#f6e7c4;border-radius:6px;transition:opacity .3s,visibility .3s}
+h1,h2{margin:0 0 14px;font:700 40px/1.02 "Barlow Condensed",Impact,sans-serif;text-wrap:balance}
+dl{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;margin:0 0 20px}
+dt{font:700 18px/1.4 "Barlow Condensed",sans-serif}dd{margin:0}
+button{font:700 22px/1 "Barlow Condensed",sans-serif;color:#fff6e2;background:#b23a22;border:0;border-radius:4px;min-height:52px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#972d18}button:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
+button:disabled{background:#8b7a5c;cursor:default}
+#play,#resume,#back,.wide{width:100%}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#loads-list{max-height:min(330px,45vh);overflow:auto}#loads-list div{display:flex;gap:8px;margin-bottom:8px}#loads-list button{background:#ead7a9;color:#2b2114}#loads-list button:hover,#loads-list .sure{background:#2b2114;color:#f6e7c4}#loads-list button:first-child{flex:1;padding:9px 14px;text-align:left}#loads-list button:disabled{background:none;color:#2b2114;box-shadow:inset 0 0 0 2px #d9c69b}#loads-list small{display:block;margin-top:3px;font:500 16px/1.2 Barlow,sans-serif}#loads-list .bin{width:76px;font-size:18px}#loads-note:empty{display:none}#loads-note{margin:8px 0 0}
+#last{margin:0 0 10px}#saved{margin:12px 0 0;text-align:center}
+.quiet{margin-top:10px;background:transparent;color:#2b2114;box-shadow:inset 0 0 0 2px #2b2114}.quiet:hover{background:#2b2114;color:#f6e7c4}
+#shade{position:fixed;inset:0;background:#2b211466;transition:opacity .2s,visibility .2s}
+label{display:flex;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer}
+output{font:700 22px/1 "Barlow Condensed",sans-serif}
+input{accent-color:#b23a22;cursor:pointer}
+input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
+#sens{display:block;width:100%;height:44px;margin:-8px 0 0}
+#invert{width:24px;height:24px;margin:0}
+#options{width:min(720px,calc(100vw - 32px));display:flex;flex-direction:column;overflow:hidden}#options .scroll{overflow:auto;min-height:0;padding:0 3px}#options dl{margin:12px 0 4px}#options .wide{flex:none}
+#options .keys{grid-template-columns:1fr 1fr;grid-template-rows:repeat(9,auto);grid-auto-flow:column;gap:4px 28px}#options .keys div{display:grid;grid-template-columns:108px 1fr;align-items:baseline}
+#options .set{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;align-items:start}
+@media(max-height:600px){#options{padding:16px 24px;--b:12px}#options h2{font-size:30px;margin-bottom:6px}#options .keys{gap:0 28px}}
+@media(max-width:700px){#options{padding:16px 20px;--b:16px}#options h2{font-size:30px;margin-bottom:4px}#options .set{grid-template-columns:1fr}#options dl{margin-top:4px}#options .keys{gap:0;grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}}
+#clock{position:fixed;left:16px;top:16px;display:flex;align-items:baseline;gap:10px;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none}
+#time{font:700 26px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#money{position:fixed;left:16px;top:68px;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none;font:700 22px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+#needs{position:fixed;right:16px;top:16px;width:184px;padding:10px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none}
+.need{display:flex;align-items:center;gap:10px;height:22px}
+.need svg{width:18px;height:18px;flex:none;fill:var(--c)}
+.need i{flex:1;height:9px;border-radius:2px;background:linear-gradient(90deg,var(--c) calc(var(--v,1)*100%),#d9c69b 0)}
+.need.low{animation:low 1.2s ease-in-out infinite}@keyframes low{50%{opacity:.35}}
+#health{--c:#b23a22}#water{--c:#2c7391}#food{--c:#7c3f63}
+#tools{--c:#5a6b3a;position:fixed;left:16px;bottom:16px;width:222px;white-space:nowrap;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none;font:700 18px/1 "Barlow Condensed",sans-serif}#tools i{flex:none;width:72px;margin-left:auto}#tools .low{--c:#b23a22;animation:none}
+@media(hover:none) and (pointer:coarse){#tools{bottom:auto;top:164px;padding:5px 14px}#tools:has(.need+.need){display:flex;gap:12px;width:auto;padding:5px 10px}#tools:has(.need+.need) i{width:28px}}
+@media(max-width:380px){#tools{font-size:15px}}
+#row{-webkit-tap-highlight-color:transparent;position:fixed;left:16px;bottom:16px;width:auto;min-height:0;margin:0;padding:10px 14px;background:#f6e7c4;color:#2b2118;border:0;border-radius:4px;text-align:left;pointer-events:none;font:700 18px/1 "Barlow Condensed",sans-serif}#row[hidden]{display:none}
+#row svg{display:block;max-width:min(270px,21vw);height:auto;margin-bottom:8px;fill:#b7a57c;stroke:#f6e7c4;stroke-width:.09}#row .on{fill:#b23a22}#row b{color:#b23a22;margin-right:4px}#row.alone b{display:none}
+#row #tank{--c:#5a6b3a;margin-top:8px;min-width:132px}#row #tank svg{width:18px;height:18px;margin:0;fill:var(--c);stroke:none}#row #tank em{font-style:normal;min-width:42px;text-align:right}#row #tank.low{--c:#b23a22}
+#row #dial{position:absolute;left:100%;bottom:0;box-sizing:border-box;width:104px;height:104px;max-width:none;margin:0 0 0 8px;padding:4px;background:#f6e7c4;border-radius:50%;stroke:none;fill:#2b2118}#dial line{stroke:#2b2118;stroke-width:1.4}#dial .big{stroke-width:2.6}#dial .needle,#dial circle{fill:#b23a22}#dial text{text-anchor:middle;font:700 12px "Barlow Condensed",sans-serif}#dial .speed{font-size:22px}#dial .unit{font-size:11px;font-weight:600}
+@media(max-width:1200px){#row{bottom:124px}}
+@media(hover:none) and (pointer:coarse){#row{bottom:auto;top:164px;padding:8px 14px;min-height:48px;pointer-events:auto}#row svg{max-width:min(230px,calc(100vw - 210px))}}
+@media(hover:none) and (pointer:coarse) and (max-width:600px){#row #dial{left:0;bottom:auto;top:100%;width:88px;height:88px;margin:8px 0 0}#row:not([hidden])~#prompt,body:has(#row:not([hidden])) #prompt{top:372px}}
+#warning{margin:6px 0 0;font:700 18px/1.15 "Barlow Condensed",sans-serif;color:#972d18}
+#plans{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);width:min(400px,calc(100vw - 32px));padding:18px;background:#f6e7c4;border-radius:6px;transition:opacity .15s,visibility .15s}
+@media(min-width:1000px){#plans.beside{left:62%}}#plans.off{pointer-events:none}#plans h2{font-size:28px;margin-bottom:10px}#plans p{margin:12px 0 0}
+#plans button{display:flex;align-items:center;gap:12px;width:100%;padding:0 14px;background:#ead7a9;color:#2b2114;text-align:left}#plans button.on{background:#2b2114;color:#f6e7c4}
+#plans-keys{display:flex;gap:8px;margin-top:12px}#plans #plans-keys button{flex:1;justify-content:center;gap:9px;min-height:46px;background:#b23a22;color:#fff6e2}#plans #plans-keys button:hover{background:#972d18}#plans #plans-keys #plans-no{background:#d9c08a;color:#2b2114}#plans #plans-keys #plans-no:hover{background:#c9ad72}#plans button b{opacity:.65}@media(hover:hover) and (max-height:860px){#plans.long{bottom:5vh;padding:14px 18px}#plans.long #plans-list button{min-height:min(46px,6vh)}#plans.long #plans-keys button{min-height:40px}}#plans span{white-space:nowrap}#plans .lacking{opacity:.55}#plans small{margin-left:auto;text-align:right;font:500 16px/1.1 Barlow,sans-serif}
+@media(hover:hover){#plans.beside{--row:52px}#plans.beside h2{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#plans.beside #plans-list{min-height:calc(var(--row)*10)}#plans.beside #plans-note{box-sizing:border-box;height:66px;margin:10px 0 0;overflow:hidden;font-size:16px;line-height:22px}}@media(hover:hover) and (max-height:860px){#plans.beside{--row:min(46px,6vh)}}
+@media(hover:none) and (pointer:coarse){#plans.long{top:164px;padding:14px 18px;max-height:calc(100dvh - 322px);overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain}#plans.long button{touch-action:pan-y}@media(max-width:430px){#plans small{font-size:14px;line-height:1;white-space:normal;text-align:right}#plans button{gap:8px;padding:0 9px}}#plans.long h2{font-size:24px;margin-bottom:6px}#plans.long button{min-height:37px;height:37px}}
+#hurt{position:fixed;inset:0;pointer-events:none;box-shadow:inset 0 0 130px 20px #8c1d0ccc;transition:opacity .6s,visibility .6s}
+#shade,#pause,#loads,#options{z-index:6}#faint{z-index:5;position:fixed;inset:0;display:grid;place-content:center;text-align:center;padding:24px;background:#120d08;color:#f6e7c4;transition:opacity .7s,visibility .7s}#faint p{margin:0}
+#faint-why{margin-bottom:10px!important;font:700 44px/1.05 "Barlow Condensed",sans-serif;text-wrap:balance}
+#open{position:fixed;right:16px;top:16px;padding:0 18px;min-height:44px}
+#eyes{position:fixed;right:124px;top:16px;padding:0 18px;min-height:44px}
+#jump{position:fixed;right:24px;bottom:32px;width:84px;height:84px;border-radius:50%;user-select:none;-webkit-user-select:none}
+#hitch{bottom:100px}#build{position:fixed;right:24px;bottom:168px;min-height:56px;padding:0 20px;user-select:none;-webkit-user-select:none}#use{bottom:32px}
+#pipes{position:fixed;right:24px;bottom:236px;display:flex;gap:8px}#pipes[hidden]{display:none}#pipes button{min-height:56px;padding:0 16px;user-select:none;-webkit-user-select:none}#pipes [aria-pressed=true]{background:#f6e7c4;color:#2b2114}
+#use,#hitch{position:fixed;right:124px;min-height:56px;padding:0 20px;user-select:none;-webkit-user-select:none}
+#way{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none;font:700 20px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#way svg{width:18px;height:18px;fill:#b23a22}
+@media(hover:none) and (pointer:coarse){#way{left:16px;top:116px;transform:none;padding:8px 10px;font-size:18px}#needs{top:72px;width:146px;padding:6px 12px}#needs .need{height:16px}#needs #warning{margin-top:4px}}
+#prompt{position:fixed;left:50%;bottom:9vh;transform:translateX(-50%);padding:10px 18px;background:#f6e7c4;border-radius:4px;pointer-events:none;white-space:nowrap;transition:opacity .2s,visibility .2s}
+#prompt:has(.talk){white-space:normal;width:max-content;max-width:min(480px,calc(100vw - 32px));line-height:1.4}.talk strong{display:block}
+#prompt b{font:700 20px/1 "Barlow Condensed",sans-serif;color:#b23a22;margin:0 4px 0 12px}#prompt b:first-child{margin-left:0}#prompt b~.info{margin-left:14px}
+@media(hover:none) and (pointer:coarse){#prompt{bottom:auto;top:216px;left:16px;transform:none;white-space:normal;max-width:calc(100vw - 32px)}}
+#aim{position:fixed;left:50%;top:50%;width:8px;height:8px;margin:-4px;border-radius:50%;background:#fff6e2;box-shadow:0 0 0 1.5px #2b2114b0;pointer-events:none;transition:transform .12s}#aim::after{content:'';position:absolute;inset:-7px;border:2.5px solid #fff6e2;border-radius:50%;filter:drop-shadow(0 0 1px #2b2114);opacity:0;transition:opacity .12s}#aim.on::after{opacity:1}#aim[data-pull]::after{opacity:1;inset:-24px;transition:inset .15s}#aim[data-pull='2']::after{inset:-15px}#aim[data-pull='3']::after{inset:-7px;border-color:#f2b531}
+#peek{position:fixed;left:50%;top:calc(50% + 24px);transform:translateX(-50%);padding:5px 10px;background:#f6e7c4;border-radius:4px;pointer-events:none;white-space:nowrap;font-size:15px;line-height:1.2}#peek[hidden]{display:none}#peek i{display:block;height:5px;margin-top:4px;background:linear-gradient(var(--c),var(--c)) 0/calc(var(--v)*100%) 100% no-repeat #d9c79c}#peek i[hidden]{display:none}
+#chat{position:fixed;z-index:4;left:16px;bottom:var(--low,16px);width:min(380px,calc(100vw - 32px));pointer-events:none}#chat.open{pointer-events:auto}#chat p:last-child{margin-bottom:0}#chat form{margin-top:4px}@media(max-width:1500px){#chat{bottom:max(var(--low,16px),calc(9vh + 58px))}}
+#chat p{width:fit-content;max-width:100%;margin:0 0 4px;padding:5px 12px;background:#f6e7c4;border-radius:4px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;transition:opacity .5s,visibility .5s}#chat .game{background:#2b2114;color:#f6e7c4}#chat:not(.open) .old{opacity:0;visibility:hidden}
+#chat input{width:100%;height:46px;padding:0 14px;border:0;border-radius:4px;background:#f6e7c4;color:#2b2114;box-shadow:inset 0 0 0 2px #b23a22;font:500 17px/1 Barlow,system-ui,sans-serif;cursor:text;outline:none}#chat input::placeholder{color:#75674b}
+@media(hover:none) and (pointer:coarse){#chat{bottom:auto;top:116px}#chat p:nth-last-child(n+5){display:none}}
+#talk{position:fixed;right:170px;top:72px;width:44px;min-height:44px;padding:0;display:grid;place-items:center}#talk svg{width:24px;height:24px;fill:#fff6e2}@media(max-height:520px){#talk{top:68px}}
+#stick{position:fixed;width:120px;height:120px;margin:-60px;border:3px solid #f6e7c4;border-radius:50%;pointer-events:none}
+#stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:#f6e7c4}
+#mini{position:fixed;inset:auto 16px 16px auto;width:176px;height:176px;border-radius:50%;pointer-events:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+@media(max-width:900px){#mini{bottom:124px}}
+@media(hover:none) and (pointer:coarse){#map h2{display:none}#mini{inset:184px 16px auto auto;width:96px;height:96px;pointer-events:auto}#prompt{max-width:calc(100vw - 144px)!important}}
+@media(hover:none) and (pointer:coarse) and (max-height:520px){#mini{inset:12px 220px auto auto}}
+#map{position:fixed;inset:0;z-index:6;background:#c4be78}#map canvas{cursor:grab}#map canvas:active{cursor:grabbing}
+#map h2,#map .hint,#map .scale{position:absolute;margin:0;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none}#map h2{left:16px;top:16px;font-size:26px;line-height:1}
+#map .tools{position:absolute;right:16px;top:16px;display:flex;gap:8px}#map button{min-height:44px;min-width:44px;padding:0 16px}#map .in,#map .out{font-size:28px;padding:0}#map .tools button:not(.close){background:#2b2114}#map .tools .on{box-shadow:inset 0 0 0 3px #f6e7c4}
+#map .hint{left:50%;bottom:16px;transform:translateX(-50%);white-space:nowrap}#map .hint b{font:700 20px/1 "Barlow Condensed",sans-serif;color:#b23a22;margin:0 4px 0 12px}#map .hint b:first-child{margin-left:0}
+#map .plans{z-index:1;position:absolute;right:16px;top:72px;width:min(340px,calc(100vw - 32px));padding:14px 18px 18px;background:#f6e7c4;border-radius:6px}#map .plans{box-sizing:border-box;max-height:calc(100dvh - 88px);overflow-y:auto}#map h3{margin:0 0 10px;font:700 26px/1 "Barlow Condensed",sans-serif}
+#map .plans button{display:flex;align-items:center;gap:12px;width:100%;margin-top:8px;padding:10px 14px;background:#ead7a9;color:#2b2114;text-align:left}#map .plans button:hover{background:#2b2114;color:#f6e7c4}#map .plans b{opacity:.65}#map .plans small{display:block;margin-top:4px;font:500 15px/1.2 Barlow,sans-serif}
+#map .acts{position:absolute;left:16px;right:16px;bottom:16px;grid-template-columns:repeat(3,1fr);gap:8px}#map:not(.placing) .acts{display:none}#map .acts button{min-height:56px}#map .acts .turn,#map .acts .cancel{background:#2b2114}#map .acts button:disabled{background:#8b7a5c}
+@media(hover:hover) and (min-width:760px){#map .plans:not([hidden]){display:grid;width:640px;grid-template:auto repeat(5,auto)/1fr 1fr;grid-auto-flow:column;column-gap:10px}#map .plans.few:not([hidden]){width:340px;grid-template-columns:1fr}#map .plans h3{grid-column:1/-1}#map .plans button{height:calc(100% - 8px)}}
+@media(hover:none) and (pointer:coarse){#map .tools{left:16px;gap:6px;flex-wrap:wrap;justify-content:flex-end}#map .tools button{padding:0 14px}#map .tools .in,#map .tools .out{order:1;padding:0}#map .plans{top:auto;bottom:16px;right:16px;left:16px;width:auto}#map .plans{padding:10px 14px 12px}#map .plans h3{margin-bottom:6px}#map .plans button{padding:6px 14px;margin-top:5px}#map .plans small{margin-top:1px}#map .hint{bottom:84px;white-space:normal;width:max-content;max-width:calc(100vw - 32px);text-align:center}#map.placing .scale{display:none}}
+#map .scale{left:16px;bottom:16px;font:700 18px/1 "Barlow Condensed",sans-serif}#map .scale i{display:block;height:5px;margin-bottom:6px;background:#2b2114}
+.off{opacity:0;visibility:hidden;pointer-events:none}[hidden]{display:none!important}
+.touch{display:none}
+@media(hover:none) and (pointer:coarse){#plans{bottom:auto;top:216px}.touch{display:grid}.keys{display:none!important}}
+@media(max-width:360px){#day{display:none}}
+@media(max-height:520px){.panel{padding:14px 18px;--b:12px}h1,h2{font-size:28px;margin-bottom:6px}dl{margin-bottom:10px;gap:0 14px}}
+@media(max-height:520px){#needs{padding:6px 12px}.need{height:16px}#prompt{top:160px}}
+@media(max-height:520px) and (hover:none) and (pointer:coarse){#tools{left:180px;top:16px;height:auto}#tools .need{height:22px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="view" tabindex="0" aria-label="3D forest with your character"></canvas>
+<section id="menu" class="panel">
+  <h1>Alone in the forest</h1>
+  <p id="last" hidden></p>
+  <button id="play" disabled>Growing the forest…</button>
+  <div id="more" class="pair" hidden><button id="load" class="quiet">Load game</button><button id="begin" class="quiet">New game</button></div>
+  <button id="setup" class="quiet wide">Settings and controls</button>
+</section>
+<div id="hurt" class="off"></div>
+<div id="faint" class="off" role="alert"><p id="faint-why"></p><p id="faint-where"></p></div>
+<div id="shade" class="off"></div>
+<section id="pause" class="panel off" role="dialog" aria-modal="true" aria-labelledby="ptitle">
+  <h2 id="ptitle">Paused</h2>
+  <button id="resume">Resume</button>
+  <div class="pair"><button id="reload" class="quiet">Load game</button><button id="fresh" class="quiet">New game</button></div>
+  <button id="adjust" class="quiet wide">Settings and controls</button>
+  <p id="saved" role="status"></p>
+  <claude-share></claude-share>
+</section>
+<section id="options" class="panel off" role="dialog" aria-labelledby="otitle">
+  <h2 id="otitle">Settings and controls</h2>
+  <div class="scroll">
+    <div class="set"><div><label for="sens"><span id="senslabel">Mouse sensitivity</span><output id="sensout" for="sens">1.00</output></label>
+    <input type="range" id="sens" min="0.1" max="3" step="0.05" value="1"></div>
+    <label for="invert">Invert up and down<input type="checkbox" id="invert"></label></div>
+    <dl class="keys">
+      <div><dt>W A S D</dt><dd>Walk, drive</dd></div>
+      <div><dt>Shift</dt><dd>Run</dd></div>
+      <div><dt>Space</dt><dd>Jump, brake, tip a load, work the fork, open a silo at its lever</dd></div>
+      <div><dt>Mouse</dt><dd>Look, scroll to zoom</dd></div>
+      <div><dt>E</dt><dd>Use, pick up, take off</dd></div>
+      <div><dt>Click</dt><dd>Use the tool in your hand</dd></div>
+      <div><dt>Right click</dt><dd>Place, hold to see where</dd></div>
+      <div><dt>F</dt><dd>Get in and out, ride, craft</dd></div>
+      <div><dt>B</dt><dd>Build</dd></div>
+      <div><dt>X</dt><dd>Take a blueprint away, work mode in farm vehicles</dd></div>
+      <div><dt>, .</dt><dd>Crop pipe and seed pipe of the harvester</dd></div>
+      <div><dt>M</dt><dd>Map</dd></div>
+      <div><dt>Enter</dt><dd>Chat and commands</dd></div>
+      <div><dt>V</dt><dd>Select a vehicle or trailer</dd></div>
+      <div><dt>Q</dt><dd>Hitch and unhitch</dd></div>
+      <div><dt>Middle click</dt><dd>First or third person</dd></div>
+      <div><dt>Esc or P</dt><dd>Menu</dd></div>
+    </dl>
+    <dl class="touch">
+      <dt>Left side</dt><dd>Drag to walk, further to run</dd>
+      <dt>Right side</dt><dd>Drag to look</dd>
+    </dl>
+  </div>
+  <button id="done" class="quiet wide">Back</button>
+</section>
+<section id="loads" class="panel off" role="dialog" aria-labelledby="ltitle">
+  <h2 id="ltitle">Load game</h2>
+  <div id="loads-list"></div>
+  <p id="loads-note" role="status"></p>
+  <button id="back" class="quiet">Back</button>
+</section>
+<div id="clock" hidden><span id="time">08:00</span><span id="day">Day 1</span></div>
+<div id="money" aria-label="Money" hidden>€0</div>
+<div id="needs" hidden>
+  <div id="health" class="need" role="meter" aria-label="Health" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21S3 14.6 3 8.6A4.8 4.8 0 0 1 12 6.300a4.800 4.800 0 0 1 9 2.300C21 14.600 12 21 12 21z"/></svg><i></i></div>
+  <div id="water" class="need" role="meter" aria-label="Water" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500S5 10.500 5 15a7 7 0 0 0 14 0c0-4.500-7-12.500-7-12.500z"/></svg><i></i></div>
+  <div id="food" class="need" role="meter" aria-label="Food" aria-valuemin="0" aria-valuemax="100"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.500 4.200A4.600 4.600 0 1 1 12 15a4.600 4.600 0 1 1-1.500-7.800zM12 13a4.300 4.300 0 1 1 0 8.600 4.300 4.300 0 0 1 0-8.600z"/></svg><i></i></div>
+  <p id="warning" role="status" hidden></p>
+</div>
+<div id="tools" hidden></div>
+<button id="row" type="button" tabindex="-1" hidden><svg aria-hidden="true"></svg><svg id="dial" viewBox="0 0 100 100" aria-hidden="true"></svg><b class="keys">V</b> <span></span><span id="tank" class="need"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M3 2h8v14H3zM4.500 4v4h5V4zM12 6l3 2v5.500a.8.8 0 0 0 1.600 0V7L13.500 4.200z" fill-rule="evenodd"/></svg><i></i><em></em></span></button>
+<section id="plans" class="off" aria-label="Build">
+  <h2 id="plans-title">Build</h2>
+  <div id="plans-list"></div>
+  <p id="plans-note" hidden></p>
+  <div class="keys" id="plans-keys"><button id="plans-yes" type="button" tabindex="-1"><b>E</b> Choose</button><button id="plans-no" type="button" tabindex="-1"><b>Esc</b> <span id="plans-esc">Close</span></button></div>
+</section>
+<div id="way" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7.500 19L12 16.500 4.500 21z"/></svg><span></span></div>
+<canvas id="mini" hidden role="img" aria-label="Mini-map"></canvas>
+<section id="map" class="off" role="dialog" aria-label="Map">
+  <canvas></canvas>
+  <h2>Map</h2>
+  <div class="tools"><button class="in" aria-label="Zoom in">+</button><button class="out" aria-label="Zoom out">&minus;</button><button class="me">Find me</button><button class="build">Build</button><button class="close">Close</button></div>
+  <div class="plans" hidden><h3>Build on the map</h3></div>
+  <div class="touch acts"><button class="turn">Turn</button><button class="place">Place</button><button class="cancel">Cancel</button></div>
+  <p class="hint" role="status"></p>
+  <div class="scale" aria-hidden="true"><i></i><span></span></div>
+</section>
+<section id="chat" aria-label="Chat"><div class="log" role="log"></div><form hidden autocomplete="off"><input type="text" maxlength="120" aria-label="Chat message or command" placeholder="Type a message or a /command" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="send"></form></section>
+<button id="talk" aria-label="Chat" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-8l-6 5v-5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg></button>
+<div id="aim" hidden></div>
+<div id="peek" hidden><span></span><i></i></div>
+<div id="prompt" class="off" role="status"></div>
+<button id="use" hidden>Drive</button>
+<button id="hitch" hidden>Hitch</button>
+<button id="build" hidden>Build</button>
+<div id="pipes" hidden><button id="crop" aria-pressed="false">Crop pipe</button><button id="seed" aria-pressed="false">Seed pipe</button></div>
+<button id="open" hidden>Menu</button>
+<button id="eyes" hidden>View</button>
+<div id="stick" hidden><i></i></div>
+<button id="jump" hidden>Jump</button>
+<script type="module" src="js/main.js" onerror="document.getElementById('play').textContent='Could not load, please refresh'"></script>
+</body>
+</html>
