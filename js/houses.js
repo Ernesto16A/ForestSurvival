@@ -501,12 +501,12 @@ export class Houses {
       const { slot } = PARTS[p.type];
       if (slot === 'wall' || slot === 'door') for (const [a, b, low, high] of p.open ? PARTS[p.type].solid.slice(1) : PARTS[p.type].solid) {      // the first one is what opens
         const y = this.foot(p), [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][p.q], m = [a * c, b * c].sort((u, v) => u - v), n = [a * s, b * s].sort((u, v) => u - v), t = THICK / 2 + 0.01;
-        this.walls.push({ x0: p.x + m[0] - (c ? 0 : t), x1: p.x + m[1] + (c ? 0 : t), z0: p.z + n[0] - (s ? 0 : t), z1: p.z + n[1] + (s ? 0 : t), y0: y + low, y1: y + high * this.tall(p), over: high < STOREY + 0.05 && ends.has([p.x, p.z, p.level].join()), gate: p.type === 'wicket' && b === 1 });      // over: a wall right behind the top of stairs, which one steps over
+        this.walls.push({ x0: p.x + m[0] - (c ? 0 : t), x1: p.x + m[1] + (c ? 0 : t), z0: p.z + n[0] - (s ? 0 : t), z1: p.z + n[1] + (s ? 0 : t), y0: y + low, y1: y + high * this.tall(p), over: high < STOREY + 0.05 && ends.has([p.x, p.z, p.level].join()), gate: p.type === 'wicket' && b === 1, rails: FENCES.includes(p.type) });      // over: a wall right behind the top of stairs, which one steps over
       } else if (slot === 'pillar') { const b = this.box(p); this.walls.push(b); } else if (slot !== 'roof') { const k = key(p.x, p.z); if (!slabs.has(k)) slabs.set(k, []); slabs.get(k).push(p); }
     }
     // Round shapes for everything that isn't the player: carts, things that are placed, falling trees.
     const round = [];
-    for (const w of this.walls) { const long = Math.max(w.x1 - w.x0, w.z1 - w.z0), n = Math.max(1, Math.ceil(long / 0.3)); if (w.y0 % STOREY < 2 || w.y1 - w.y0 > 0.6) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; round.push({ x: w.x1 - w.x0 > 0.3 ? w.x0 + (w.x1 - w.x0) * t : (w.x0 + w.x1) / 2, z: w.z1 - w.z0 > 0.3 ? w.z0 + (w.z1 - w.z0) * t : (w.z0 + w.z1) / 2, r: 0.1, low: w.y0, top: w.y1, house: true, gate: w.gate }); } }
+    for (const w of this.walls) { const long = Math.max(w.x1 - w.x0, w.z1 - w.z0), n = Math.max(1, Math.ceil(long / 0.3)); if (w.y0 % STOREY < 2 || w.y1 - w.y0 > 0.6) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; round.push({ x: w.x1 - w.x0 > 0.3 ? w.x0 + (w.x1 - w.x0) * t : (w.x0 + w.x1) / 2, z: w.z1 - w.z0 > 0.3 ? w.z0 + (w.z1 - w.z0) * t : (w.z0 + w.z1) / 2, r: 0.1, low: w.y0, top: w.y1, house: true, gate: w.gate, rails: w.rails }); } }
     for (const p of this.list) {
       if (p.type === 'base' && !this.done(p)) for (const a of [-0.5, 0.5]) for (const b of [-0.5, 0.5]) round.push({ x: p.x + a, z: p.z + b, r: 0.5, low: 0, top: 0.4, house: true });
       if (p.type === 'stairs') { const [dx, dz] = ahead(p.q); for (const t of [-0.7, 0, 0.7]) round.push({ x: p.x + dx * t, z: p.z + dz * t, r: 0.6, low: floorOf(p.level), top: floorOf(p.level) + 1.3 + t * 1.3, house: true }); }
@@ -530,17 +530,17 @@ export class Houses {
     setHouse({ upstairs: round.filter(o => o.low >= 2), tiles: this.list.filter(p => p.type === 'base'), surface: (x, z, y) => this.surface(x, z, y), collide: (...a) => this.collide(...a) });
   }
   // ---------- animals ----------
-  /** Whether an animal can't cross an edge between two tiles. */
-  barred(x, z) {
-    const p = this.at.get(keyOf('wall', x, z, 0)); if (!p || p.type === 'gate' || !this.done(p)) return false; if (p.type in HUNG) return !p.open;
+  /** Whether an animal can't cross an edge between two tiles. sly: one that slips through fences and jumps over low walls. */
+  barred(x, z, sly = false) {
+    const p = this.at.get(keyOf('wall', x, z, 0)); if (!p || p.type === 'gate' || !this.done(p) || sly && (p.type === 'low' || FENCES.includes(p.type))) return false; if (p.type in HUNG) return !p.open;
     if (p.type === 'door') { const d = this.has('door', x, z, 0); return !!d && this.done(d) && !d.open; } return true;
   }
   /** Whether walls or fences are on the straight line between two places. */
-  crosses(a, b) {
+  crosses(a, b, sly = false) {
     if (!this.fenced) return false; const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25); let u = tile(a.x), v = tile(a.z);
     for (let i = 1; i <= n; i++) {
       const s = tile(a.x + (b.x - a.x) * i / n), t = tile(a.z + (b.z - a.z) * i / n), mx = (s + u) / 2, mz = (t + v) / 2;
-      if (s !== u && t !== v ? this.barred(mx, v) || this.barred(mx, t) || this.barred(u, mz) || this.barred(s, mz) : s !== u ? this.barred(mx, v) : t !== v && this.barred(u, mz)) return true; u = s; v = t;
+      if (s !== u && t !== v ? this.barred(mx, v, sly) || this.barred(mx, t, sly) || this.barred(u, mz, sly) || this.barred(s, mz, sly) : s !== u ? this.barred(mx, v, sly) : t !== v && this.barred(u, mz, sly)) return true; u = s; v = t;
     }
     return false;
   }

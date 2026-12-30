@@ -6,7 +6,7 @@ import { groundAt, obstaclesAt, SQUARE, START, woods } from './world.js';
 import { bar, box, drum, merge, SOLID } from './shapes.js';
 
 /** AREA: at most one herd lives in a place this large, in metres. LIVES: how often. NEW: a herd appears no closer to the player than this. KEEP: further away than this it is let go. DRAWN: how far away one is seen. AWAKE: how far away it still moves. */
-const AREA = 4 * SQUARE, LIVES = 0.8, NEW = 130, KEEP = 330, DRAWN = 160, AWAKE = 200;
+export const AREA = 4 * SQUARE, LIVES = 0.8, NEW = 130, KEEP = 330, DRAWN = 160, AWAKE = 200;
 /** BACK: after how many days one that was shot is replaced. EMPTY: how much longer that takes for the first one when nobody is left. */
 const BACK = 2, EMPTY = 4;
 /** How close somebody can come, in metres. */
@@ -14,8 +14,8 @@ export const NOISE = { still: 13, sneaks: 6, crouched: 4, walks: 22, runs: 45, p
 /** What one gives, and how much it stands. */
 export const VENISON = 4; const TOUGH = 3;
 const PACE = { graze: 0.8, walk: 1.7, trot: 3.6, run: 10.5, turn: 4 }, WIDE = 0.34, CALM = 70, SHOT = 190, CLOSE = 14, HOP = 1.45;      // CALM: they stop running when nobody is closer than this. HOP: the highest thing they jump over
-const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), limit = (v, most) => Math.max(-most, Math.min(most, v)), ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
-const chance = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), limit = (v, most) => Math.max(-most, Math.min(most, v)), ease = (a, b, k, dt) => a + (b - a) * (1 - Math.exp(-k * dt));
+export const chance = text => { let h = 2166136261; for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 16777619); h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; h = Math.imul(h, 3266489909); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
 
 // ---------- how it looks ----------
 const COAT = '#a5703f', BACKS = '#8a5a31', LIGHT = '#e6d3b0', NOSE = '#241a15', HORN = '#d8c39a', HOOF = '#2a211c';
@@ -44,6 +44,10 @@ export class Deer {
   reset(saved) { for (const h of [...this.herds]) this.leave(h); this.areas.clear(); this.spots.clear(); this.fresh = 40; this.lost = new Map(Object.entries(saved?.lost ?? {})); }      // fresh: at the start of a game nobody has seen yet where they are, so they may appear closer by
   save() { const lost = Object.fromEntries([...this.lost].filter(([k]) => this.missing(k))); return Object.keys(lost).length ? { lost } : undefined; }
   young() { return false; }
+  get tough() { return TOUGH; }
+  get girth() { return WIDE; }
+  /** How quickly it turns, against a deer. */
+  get nimble() { return 1; }
   /** How many live in an area when none is missing, and how many are. */
   full(key) { return 3 + Math.floor(chance('many ' + key) * 3); }
   missing(key) { const l = this.lost.get(key); if (!l) return 0; const [n, since] = l, late = n >= this.full(key) ? EMPTY : 0; return Math.max(0, n - Math.max(0, Math.floor((this.day - since - late) / BACK))); }
@@ -77,7 +81,7 @@ export class Deer {
   points(s) { const k = s.size, y = s.group.position.y - s.lie * 0.5 * k, at = (d, h) => ({ x: s.x + Math.sin(s.turn) * d * k, y: y + h * k, z: s.z + Math.cos(s.turn) * d * k }); return [at(-0.35, 1), at(0, 1), at(0.35, 1), s.graze > 0.5 ? at(0.75, 0.75) : at(0.6, 1.5)]; }
   reach(pos) { return this.list.filter(s => Math.hypot(s.x - pos.x, s.z - pos.z) < 2.4 && Math.abs(pos.y - s.group.position.y) < 1.5); }
   /** A hit. Gives whether that was the last one: then the deer is gone. The others run either way. */
-  strike(s, power, from = s) { const h = s.herd; s.hurt += power; s.start = 1; const dead = s.hurt >= TOUGH; this.scare(h, from.x, from.z); if (!dead) return false; const n = this.missing(h.key); this.lost.set(h.key, [n + 1, this.day]); this.drop(s); if (!h.list.length) { this.herds.splice(this.herds.indexOf(h), 1); this.areas.set(h.key, null); } return true; }
+  strike(s, power, from = s) { const h = s.herd; s.hurt += power; s.start = 1; const dead = s.hurt >= this.tough; this.scare(h, from.x, from.z); if (!dead) return false; const n = this.missing(h.key); this.lost.set(h.key, [n + 1, this.day]); this.drop(s); if (!h.list.length) { this.herds.splice(this.herds.indexOf(h), 1); this.areas.set(h.key, null); } return true; }
   /** Something loud, like a shot. */
   startle(x, z, far = SHOT) { for (const h of this.herds) if (h.list.some(s => Math.hypot(s.x - x, s.z - z) < far)) this.scare(h, x, z); }
   whizz(x, z) { this.startle(x, z, CLOSE); }
@@ -93,19 +97,19 @@ export class Deer {
   // ---------- walking ----------
   /** One step towards a place, around what is in the way and over what is low enough. Gives how far it still is. */
   go(s, gx, gz, top, dt, more, hops) {
-    if (!s.near || (s.age += dt) > 1 || Math.hypot(s.x - s.near.x, s.z - s.near.z) > 3.5) { s.age = 0; const list = obstaclesAt(s.x, s.z).filter(o => !((o.top ?? 9) < 0.35) && !((o.low ?? 0) > 1.3) && Math.hypot(o.x - s.x, o.z - s.z) < 12 + o.r); s.near = { x: s.x, z: s.z, list, low: list.filter(o => o.house && (o.top ?? 9) <= HOP) }; }
+    if (!s.near || (s.age += dt) > 1 || Math.hypot(s.x - s.near.x, s.z - s.near.z) > 3.5) { s.age = 0; const list = obstaclesAt(s.x, s.z).filter(o => !((o.top ?? 9) < 0.35) && !((o.low ?? 0) > 1.3) && Math.hypot(o.x - s.x, o.z - s.z) < 12 + o.r); s.near = { x: s.x, z: s.z, list, low: list.filter(o => o.house && (o.top ?? 9) <= HOP && !(s.slips && o.rails)) }; }
     const x = s.x, z = s.z, over = o => o.house && (o.top ?? 9) <= HOP;
     if (s.leap) { const l = s.leap; l.t += dt / l.time; s.x += Math.sin(s.turn) * s.v * dt; s.z += Math.cos(s.turn) * s.v * dt; if (l.t >= 1) { s.leap = null; s.up = 0; } else s.up = l.high * 4 * l.t * (1 - l.t); }
     const round = (hops || s.leap ? s.near.list.filter(o => !over(o)) : s.near.list).concat(more), dist = Math.hypot(gx - x, gz - z);
     if (!s.leap) {
       const way = Math.atan2(gx - s.x, gz - s.z), reach = Math.min(top > 5 ? 6 : 2.2, dist + 0.2);
-      const clear = a => { const sn = Math.sin(a), cs = Math.cos(a); let least = reach; for (const o of round) { const ox = o.x - s.x, oz = o.z - s.z, l = ox * sn + oz * cs; if (l > 0 && l < least + o.r && Math.abs(ox * cs - oz * sn) < o.r + WIDE + 0.08) least = Math.min(least, Math.max(0, l - o.r - WIDE)); } return least; };
+      const clear = a => { const sn = Math.sin(a), cs = Math.cos(a); let least = reach; for (const o of round) { const ox = o.x - s.x, oz = o.z - s.z, l = ox * sn + oz * cs; if (l > 0 && l < least + o.r && Math.abs(ox * cs - oz * sn) < o.r + this.girth + 0.08) least = Math.min(least, Math.max(0, l - o.r - this.girth)); } return least; };
       let best = way, most = -Infinity, open = reach; for (let i = 0; i <= 9; i++) for (const k of i ? [-1, 1] : [1]) { const a = way + k * i * 0.26, c = clear(a), worth = c / reach * 3 - i * 0.2 - (s.side && i && k !== s.side ? 0.35 : 0); if (worth > most) { most = worth; best = a; open = c; s.pick = i ? k : 0; } }
-      s.side = s.pick || (clear(way) >= reach ? 0 : s.side); const off = wrap(best - s.turn); s.turn += limit(off, PACE.turn * (1 + top * 0.12) * dt);
+      s.side = s.pick || (clear(way) >= reach ? 0 : s.side); const off = wrap(best - s.turn); s.turn += limit(off, PACE.turn * (1 + top * 0.12) * this.nimble * dt);
       s.v += (top * Math.max(0.3, Math.min(1, open)) * Math.max(0.08, Math.cos(off)) - s.v) * (1 - Math.exp(-(top > 5 ? 3.2 : 5) * dt)); s.x += Math.sin(s.turn) * s.v * dt; s.z += Math.cos(s.turn) * s.v * dt;
-      if (hops && s.near.low.length) { const sn = Math.sin(s.turn), cs = Math.cos(s.turn), fast = Math.max(s.v, 5.5), o = s.near.low.filter(o => { const ox = o.x - s.x, oz = o.z - s.z, l = ox * sn + oz * cs - o.r; return l > -0.2 && l < fast * 0.33 && Math.abs(ox * cs - oz * sn) < o.r + WIDE; }).sort((a, b) => b.top - a.top)[0]; if (o) { s.v = fast; s.leap = { t: 0, time: 0.68, high: o.top + 0.35 }; } }
+      if (hops && s.near.low.length) { const sn = Math.sin(s.turn), cs = Math.cos(s.turn), fast = Math.max(s.v, 5.5), o = s.near.low.filter(o => { const ox = o.x - s.x, oz = o.z - s.z, l = ox * sn + oz * cs - o.r; return l > -0.2 && l < fast * 0.33 && Math.abs(ox * cs - oz * sn) < o.r + this.girth; }).sort((a, b) => b.top - a.top)[0]; if (o) { s.v = fast; s.leap = { t: 0, time: 0.68, high: o.top + 0.35 }; } }
     }
-    for (const o of round) { const dx = s.x - o.x, dz = s.z - o.z, d = Math.hypot(dx, dz) || 1e-3, deep = o.r + WIDE - d; if (deep > 0) { s.x += dx / d * deep; s.z += dz / d * deep; } }
+    for (const o of round) { const dx = s.x - o.x, dz = s.z - o.z, d = Math.hypot(dx, dz) || 1e-3, deep = o.r + this.girth - d; if (deep > 0) { s.x += dx / d * deep; s.z += dz / d * deep; } }
     s.stuck = Math.hypot(s.x - x, s.z - z) < top * dt * 0.2 ? s.stuck + dt : Math.max(0, s.stuck - dt * 0.5); return dist;
   }
   halt(s, dt) { if (s.leap) return this.go(s, s.x, s.z, PACE.run, dt, [], true); s.v *= Math.exp(-6 * dt); if (s.v < 0.03) s.v = 0; }

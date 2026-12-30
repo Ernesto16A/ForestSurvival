@@ -5,7 +5,7 @@ import { handItem } from './items.js';
 
 export const NEEDS = { stone: 5, stick: 3 };
 const LOG = 4;               // a log burns as long as this many sticks
-const HOUR = 60, MOST = 8, SIZE = 0.52;      // game minutes in a stick, the most sticks a fire holds, radius of the ring in metres
+const HOUR = 60, MOST = 10, SIZE = 0.52;      // game minutes in a stick, the most sticks a fire holds, radius of the ring in metres
 const flameGeo = new THREE.ConeGeometry(0.13, 1, 6); flameGeo.translate(0, 0.5, 0);
 const flameMats = ['#ff6a1a', '#ff9a26', '#ffd76a'].map(color => new THREE.MeshBasicMaterial({ color, toneMapped: false }));
 const sparkGeo = new THREE.TetrahedronGeometry(0.014), sparkMat = new THREE.MeshBasicMaterial({ color: '#ffb84d', toneMapped: false });
@@ -43,7 +43,7 @@ export function ghostFire() {
 
 export class Fires {
   constructor(scene, saved, calm) {
-    this.scene = scene; this.calm = calm; this.list = [];
+    this.scene = scene; this.calm = calm; this.list = []; this.clock = 0;
     // Two lights, always there so that nothing has to be rebuilt when a fire is lit. They go to the closest fires.
     this.lights = [0, 1].map(() => { const l = new THREE.PointLight('#ff8a3c', 0, 30, 1.15); scene.add(l); return l; });
     this.reset(saved);
@@ -92,13 +92,15 @@ export class Fires {
   takes(f, kind) { return kind === 'stone' ? f.stones < NEEDS.stone : kind === 'stick' ? f.fuel <= (MOST - 1) * HOUR : kind === 'log' && f.fuel <= (MOST - LOG) * HOUR; }
   add(f, kind) { if (kind === 'stone') f.stones++; else f.fuel += kind === 'log' ? LOG * HOUR : HOUR; this.dress(f); this.settle(); }
 
+  /** The closest fire around a place that burns, or that still burned ago minutes earlier. */
+  glows(x, z, far, ago = 0) { let best = null; for (const f of this.list) { const off = Math.hypot(f.x - x, f.z - z); if (off < far && (f.lit || this.clock - f.ended < ago)) { far = off; best = f; } } return best; }
   light(f) { f.lit = true; this.home = { x: f.x, z: f.z }; }
 
   /** passed: game minutes since the last call. */
   update(passed, dt, time, pos) {
-    const pace = this.calm ? 0.35 : 1;
+    const pace = this.calm ? 0.35 : 1; this.clock += passed;
     for (const f of this.list) {
-      if (f.lit) { f.fuel = Math.max(0, f.fuel - passed); if (!f.fuel) f.lit = false; } this.dress(f);
+      if (f.lit) { const left = f.fuel - passed; f.fuel = Math.max(0, left); if (!f.fuel) { f.lit = false; f.ended = this.clock + left; } } this.dress(f);
       const want = f.lit ? 0.45 + 0.55 * Math.min(1, f.fuel / 45) : 0;      // sinks during its last hour
       f.size += (want - f.size) * (1 - Math.exp(-2.5 * dt)); f.flames.visible = f.size > 0.02;
       if (!f.flames.visible || Math.hypot(f.x - pos.x, f.z - pos.z) > 170) continue;

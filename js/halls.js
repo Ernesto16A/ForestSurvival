@@ -224,27 +224,29 @@ const OLD = layout({
   bays: [['Iron bay', ['iron', 'steel'], 1.5, '#8b979d'], ['Plank bay', ['plank'], 4.5, '#c2a273'], ['Free bay', RAW, 7.5, '#b5ab98']].map(([name, takes, v, color]) => ({ name, takes, u: 0.5, v, wide: 3, deep: 2, color })).concat({ name: 'Parts bay', takes: MADE, u: 13.5, v: 1.5, wide: 2, deep: 8, color: '#8fa58c' }),
 });
 // ---------- single machines ----------
-/** A machine of its own, on 3 by 3 stone foundations of the houses: the machine in the middle, 2 by 2 metres for what it needs on its left, and as much for what it makes on its right.
- *  The rest of its 6 by 6 metres stays free to walk and drive. Whatever the machine uses goes anywhere on the input: loose things lie in up to
+/** A machine of its own, on 3 by 2 stone foundations of the houses: the machine in front in the middle, 2 by 4 metres for what it needs on its left, and as much for what it makes on its right.
+ *  The foundation behind it stays free to walk, or has its tank. Its place, x and z, is the middle of the foundation it stands on itself. A refinery has tanks on both sides: it needs 3 by 3 foundations, with 2 by 2 metres on each side of it.
+ *  pad: the middle and half the length of both sides, from the back to the front. Whatever the machine uses goes anywhere on the input: loose things lie in up to
  *  four rows, or six for logs, side by side and two metres long from the edge towards the machine, each with one kind. Pallets, crates and all else stand on the ground there, two pallets side by side. */
+const sides2 = [1, -1];      // the middles of the metres on one side of a machine, times two, from the front
 const OWN = { plank: 4, iron: 2 }, HIGH = 0.9, EDGE = 2.99, NAMES = { [CRUDE]: '#8d857a', coal: '#6b6965', iron: PALE, plank: TAN, log: '#a58a68' };      // HIGH: they are a bit lower than in a hall, so that they fit under one storey. EDGE: walls and pillars stand on the edge itself
 function unit(kind, def) {
-  const m = { ...def, x: 0, z: 0 }, raw = [...new Set(m.recipes.flatMap(r => Object.keys(r.from)))].sort((a, b) => isLong(b) - isLong(a)), STORES = [], sides = [1, -1];
+  const pad = def.tanks ? { z: 0, hl: 1 } : { z: -1, hl: 2 }, F = def.tanks ? 3 : 1, all = def.tanks ? sides2 : sides2.concat(-3, -5), m = { ...def, x: 0, z: 0 }, raw = [...new Set(m.recipes.flatMap(r => Object.keys(r.from)))].sort((a, b) => isLong(b) - isLong(a)), STORES = [];
   const pairs = m.makes.some(reaches), most = { ...HOLDS, coal: [9, 4, 4], iron: [10, 3, 4], plank: [2, 1, 20], log: [3, 1, 4], crate: [1, 4, 3] }, row = { iron: [10, 1, 6], steel: [10, 1, 6], copper: [10, 1, 6], zinc: [10, 1, 6], brass: [10, 1, 6], rubber: [8, 1, 4], plastic: [8, 1, 4], glass: [8, 1, 4], gunpowder: [8, 2, 3], wire: [6, 1, 6], circuit: [6, 2, 5], cable: [6, 1, 5], screen: [4, 1, 6], coal: [9, 2, 4], ore: [9, 2, 4], copperore: [9, 2, 4], zincore: [9, 2, 4], sand: [9, 2, 4], egg: [9, 2, 4], potato: [9, 2, 4], meat: [6, 1, 4], plank: [1, 1, 20], log: [1, 1, 4] };      // a lane holds as much as two spots. row: what a row of the input holds. pairs: what it makes is so long that it lies in lanes too
-  const many = raw[0] === 'log' ? 6 : 4;      // logs lie closer together
-  for (let i = 0; i < many; i++) STORES.push({ name: 'Input', takes: raw, bay: true, feed: true, spot: true, lane: true, flip: true, machine: 0, x: -2, z: 1 - (i * 2 + 1) / many, y: 0.041, hw: 1, hl: 1 / many, out: 0, holds: row });
+  const each = raw[0] === 'log' ? 6 : 4, many = each * pad.hl;      // logs lie closer together
+  for (let i = 0; i < many; i++) STORES.push({ name: 'Input', takes: raw, bay: true, feed: true, spot: true, lane: true, flip: true, machine: 0, x: -2, z: 1 - (i * 2 + 1) / each, y: 0.041, hw: 1, hl: 1 / each, out: 0, holds: row });
   const ins = STORES.map((_, i) => i), first = ins.length;
-  if (pairs) for (const z of sides) STORES.push({ name: 'Output', takes: [], tray: true, spot: true, lane: true, flip: true, machine: 0, x: 2, z: z / 2, y: 0.041, hw: 1, hl: 0.5, out: 0, holds: most });
-  else for (const x of [1.5, 2.5]) for (const z of sides) STORES.push({ name: 'Output', takes: [], tray: true, spot: true, machine: 0, x, z: z / 2, y: 0.041, hw: 0.5, hl: 0.5, out: 0, holds: HOLDS });
+  if (pairs) for (const z of all) STORES.push({ name: 'Output', takes: [], tray: true, spot: true, lane: true, flip: true, machine: 0, x: 2, z: z / 2, y: 0.041, hw: 1, hl: 0.5, out: 0, holds: most });
+  else for (const half of [[1, -1], [-3, -5]].slice(0, pad.hl)) for (const x of [1.5, 2.5]) for (const z of half) STORES.push({ name: 'Output', takes: [], tray: true, spot: true, machine: 0, x, z: z / 2, y: 0.041, hw: 0.5, hl: 0.5, out: 0, holds: HOLDS });
   m.outs = STORES.map((_, i) => i).slice(first); m.tray = first;
-  const p = (w, h, l, x, y, z, c) => [box(w, h, l, x, y, z), c], frame = (x, side) => [p(0.1, 0.03, 2.1, x + side, 0.035, 0, WOOD), p(2, 0.03, 0.1, x, 0.035, side, DARKER)], paint = [], lines = [], arrow = [];
+  const p = (w, h, l, x, y, z, c) => [box(w, h, l, x, y, z), c], frame = (x, side) => [p(0.1, 0.03, pad.hl * 2 + 0.1, x + side, 0.035, pad.z, WOOD), p(2, 0.03, 0.1, x, 0.035, pad.z + side * pad.hl, DARKER)], from = pad.z - pad.hl, paint = [], lines = [], arrow = [];
   const PIECES = [-2, 2].flatMap(x => [1, -1].map(s => frame(x, s))).map((shapes, nth) => ({ of: 'plank', nth, group: 'machines', shapes }));
   PIECES.push({ of: 'iron', nth: 0, group: 'machines', shapes: standOf(m, p), solid: [-0.69, 0.81, -0.78, 0.78, 1.1] }, { of: 'iron', nth: 1, group: 'machines', shapes: worksOf(m, p) }); if (m.vat) PIECES.push({ of: 'iron', nth: 1, group: 'machines', shapes: vatOf(m.vat === 'sulfur' ? '#f0e04a' : CREAM), solid: [VAT.x - VAT.r, VAT.x + VAT.r, VAT.z - VAT.r, VAT.z + VAT.r, VAT.high] }); if (m.tanks) PIECES.push(...OUTS.map((o, i) => ({ of: 'iron', nth: 1, group: 'machines', shapes: outsOf[i], solid: [o.x - o.r, o.x + o.r, o.z - o.r, o.z + o.r, o.high] })));
-  paint.push([sheet(-3, -1, -1, 1, 0.034), raw.length > 1 ? SAND : NAMES[raw[0]]], [sheet(1, 3, -1, 1, 0.034), LEAF]); for (const x of [2]) { if (!pairs) lines.push([sheet(x - 0.03, x + 0.03, -1, 1, 0.039), CREAM]); lines.push([sheet(x - 1, x + 1, -0.03, 0.03, 0.039), CREAM]); }
-  for (const x of [-2, 2]) for (const z of [-1.35, 1.35]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x - 0.3, 0.04, z - 0.2, x - 0.3, 0.04, z + 0.2, x + 0.35, 0.04, z], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 1, 1, 1], 2)); arrow.push(g); }      // which way the goods go
-  lines.push(...arrow.map(g => [g, CREAM])); const inHall = (p, more = 0) => Math.abs(p.x) < 3 + more && Math.abs(p.z) < 3 + more, rise = [[box(6, BASE, 6, 0, BASE / 2 - LIFT, 0), CREAM]];
-  return { unit: kind, name: m.name.replace(/^./, l => l.toUpperCase()), cost: OWN, bring: raw.join(), site: { wide: 6, deep: 6 }, high: 0, L: -3, R: 3, B: -3, F: 3, doors: null, machines: [m], STORES, PIECES, SPACE: {}, MOVES: [MAKE[m.name](m)], paving: { tint: mergeFlat(paint), lines: mergeFlat(lines) }, joined: new Map(), inHall, rise, arrow, pairs,
-    tables: () => ins, isKept: (p, more = 0) => Math.abs(p.x) < EDGE + more && Math.abs(p.z) < EDGE + more };
+  paint.push([sheet(-3, -1, from, 1, 0.034), raw.length > 1 ? SAND : NAMES[raw[0]]], [sheet(1, 3, from, 1, 0.034), LEAF]); for (const x of [2]) { if (!pairs) lines.push([sheet(x - 0.03, x + 0.03, from, 1, 0.039), CREAM]); for (const z of all.slice(1)) lines.push([sheet(x - 1, x + 1, (z + 1) / 2 - 0.03, (z + 1) / 2 + 0.03, 0.039), CREAM]); }
+  for (const x of [-2, 2]) for (const z of def.tanks ? [-1.35, 1.35] : [-1.5]) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([x - 0.3, 0.04, z - 0.2, x - 0.3, 0.04, z + 0.2, x + 0.35, 0.04, z], 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 1, 0, 0, 1, 0, 0, 1, 0], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 0, 1, 1, 1], 2)); arrow.push(g); }      // which way the goods go
+  lines.push(...arrow.map(g => [g, CREAM])); const inHall = (p, more = 0) => Math.abs(p.x) < 3 + more && p.z > -3 - more && p.z < F + more, rise = [[box(6, BASE, 3 + F, 0, BASE / 2 - LIFT, (F - 3) / 2), CREAM]];
+  return { unit: kind, name: m.name.replace(/^./, l => l.toUpperCase()), cost: OWN, bring: raw.join(), site: { wide: 6, deep: 3 + F }, high: 0, L: -3, R: 3, B: -3, F, pad, tiles: [-2, 0, 2].flatMap(a => [-2, 0, 2].filter(b => b < F).map(b => [a, b])), doors: null, machines: [m], STORES, PIECES, SPACE: {}, MOVES: [MAKE[m.name](m)], paving: { tint: mergeFlat(paint), lines: mergeFlat(lines) }, joined: new Map(), inHall, rise, arrow, pairs,
+    tables: () => ins, isKept: (p, more = 0) => Math.abs(p.x) < EDGE + more && p.z > -EDGE - more && p.z < F - 0.01 + more };
 }
 /** What lay on an input from before it had lanes: two spots for each kind became one. */
 const laned = stock => Object.fromEntries([[0, 1], [2, 3], [4], [5], [6], [7]].map((from, i) => [i, from.flatMap(k => stock[k] ?? []).reduce((all, [kind, n]) => { const same = all.find(r => r[0] === kind); if (same) same[1] += n; else all.push([kind, n]); return all; }, [])]));
@@ -279,8 +281,8 @@ const MARK = new THREE.MeshBasicMaterial({ color: '#ff5a48' });      // a ring a
 /** A point of a hall in the world, and the other way round. */
 const point = (h, x, z) => ({ x: h.x + Math.cos(h.turn) * x + Math.sin(h.turn) * z, z: h.z - Math.sin(h.turn) * x + Math.cos(h.turn) * z });
 const own = (h, p) => { const dx = p.x - h.x, dz = p.z - h.z; return { x: dx * Math.cos(h.turn) - dz * Math.sin(h.turn), z: dx * Math.sin(h.turn) + dz * Math.cos(h.turn) }; };
-/** The nine tiles under a single machine. */
-const tilesOf = h => [-2, 0, 2].flatMap(a => [-2, 0, 2].map(b => [h.x + a, h.z + b]));
+/** The tiles under a single machine. */
+const tilesOf = h => h.plan.tiles.map(([a, b]) => { const p = point(h, a, b); return [Math.round(p.x), Math.round(p.z)]; });
 const outside = (p, x0, x1, z0, z1) => Math.hypot(Math.max(0, x0 - p.x, p.x - x1), Math.max(0, z0 - p.z, p.z - z1));
 
 export class Halls {
@@ -316,7 +318,7 @@ export class Halls {
   floored(h) { return !h.plan.unit || tilesOf(h).every(([x, z]) => { const b = this.houses.has('base', x, z, 0); return b && b.mat === 'stone' && this.houses.done(b); }); }
   takes(h, kind) { return this.floored(h) && kind in h.plan.cost && h[kind] < h.plan.cost[kind]; }
   add(h, kind) { h[kind]++; this.dress(h); this.settle(); }
-  left(h) { const { name, cost } = h.plan; if (h.plan.unit) return this.floored(h) ? `${name}: ${h.iron} of ${cost.iron} iron bars, ${h.plank} of ${cost.plank} planks` : `${name}: it needs all nine stone foundations first`; return `${name}: ${h.log} of ${cost.log} logs, ${h.plank} of ${cost.plank} planks, ${h.stone} of ${cost.stone} stones, ${h.iron} of ${cost.iron} iron bars`; }
+  left(h) { const { name, cost } = h.plan; if (h.plan.unit) return this.floored(h) ? `${name}: ${h.iron} of ${cost.iron} iron bars, ${h.plank} of ${cost.plank} planks` : `${name}: it needs all ${h.plan.tiles.length === 9 ? 'nine' : 'six'} stone foundations first`; return `${name}: ${h.log} of ${cost.log} logs, ${h.plank} of ${cost.plank} planks, ${h.stone} of ${cost.stone} stones, ${h.iron} of ${cost.iron} iron bars`; }
   loaded(h) { return h.stock.some(s => s.length); }
   remove(h) { this.drop(h); this.list.splice(this.list.indexOf(h), 1); this.settle(); const back = { log: h.log, plank: h.plank, stone: h.stone, iron: h.iron };
     if (h.plan.unit) for (const [i, kind] of h.work[0].jobs.entries()) { const r = h.plan.machines[0].recipes.find(r => r.makes === kind); if (h.work[0].piped[i]) { if (r.into && h.work[0].piped[i] === 1) back[r.into] = (back[r.into] ?? 0) + 1; continue; } const { from } = h.plan.machines[0].recipes.find(r => r.makes === kind); for (const k in from) back[k] = (back[k] ?? 0) + from[k]; }      // what it was working on without power
@@ -353,9 +355,9 @@ export class Halls {
     return { object, allowed: yes => { body.material = floor.material = yes ? GHOST : BLOCKED; const { x, z } = object.position, h = { x, z, turn: object.rotation.y }, list = yes ? [] : this.blockers.slice(0, 30); marks.count = list.length; list.forEach((o, i) => { const p = own(h, o); marks.setMatrixAt(i, m.makeTranslation(p.x, 0.8, p.z)); }); marks.instanceMatrix.needsUpdate = true; } };
   }
   /** Why a single machine can't stand somewhere, or null. Foundations that are missing come with it, those that are there have to be of stone. */
-  checkUnit(x, z, turn, things, taken) {
-    const h = { x, z, turn }, { isKept } = UNITS.saw, { houses } = this; this.blockers = []; let no = null;
-    for (let a = -2.5; a < 3; a++) for (let b = -2.5; b < 3; b++) { const t = taken(x + a, z + b); if (t) return t; }
+  checkUnit(kind, x, z, turn, things, taken) {
+    const h = { x, z, turn, plan: UNITS[kind] }, { isKept } = h.plan, { houses } = this; this.blockers = []; let no = null;
+    for (const [a, b] of tilesOf(h)) for (const i of [-0.5, 0.5]) for (const j of [-0.5, 0.5]) { const t = taken(a + i, b + j); if (t) return t; }
     this.blockers = [...obstaclesNear(x, z).filter(o => !o.log && !o.pile && !o.house), ...things.filter(o => !o.kind || !houses.has('base', Math.floor(o.x / 2) * 2 + 1, Math.floor(o.z / 2) * 2 + 1, 0) || Math.abs(o.x - x) < 1 && Math.abs(o.z - z) < 1).map(o => ({ x: o.x, z: o.z, r: 0.2 }))].filter(o => isKept(own(h, o), o.pole ? 0 : Math.min(o.r, 0.6) * 0.8));
     for (const [a, b] of tilesOf(h)) { const p = houses.has('base', a, b, 0); if (p && p.mat !== 'stone') return 'It needs stone foundations, there are wooden ones here'; if (!p) no ??= houses.check('base', a, b, 0, []); if (houses.raised(a, b)) return 'Stairs or a raised floor are in the way'; }
     if (houses.list.some(p => !p.level && !['base', 'stairs'].includes(p.type) && isKept(own(h, p)))) return 'A wall is in the way';
@@ -363,11 +365,11 @@ export class Halls {
   }
   /** Puts down the blueprint of a single machine, with one for every foundation that is missing. They share a number, so that they can be taken away together. */
   layUnit(kind, x, z, turn, set) {
-    const { houses } = this, gone = tilesOf({ x, z }).filter(([a, b]) => !houses.has('base', a, b, 0)); for (const [a, b] of gone) houses.join({ type: 'base', mat: 'stone', x: a, z: b, level: 0, set }); if (gone.length) houses.settle();
+    const { houses } = this, gone = tilesOf({ x, z, turn, plan: UNITS[kind] }).filter(([a, b]) => !houses.has('base', a, b, 0)); for (const [a, b] of gone) houses.join({ type: 'base', mat: 'stone', x: a, z: b, level: 0, set }); if (gone.length) houses.settle();
     this.list.push(this.make({ open: true, unit: kind, set: gone.length ? set : undefined, x, z, turn })); this.settle();
   }
   /** The single machine that stands on a foundation, or null. */
-  over(p) { return this.list.find(h => h.plan.unit && Math.abs(h.x - p.x) < 3 && Math.abs(h.z - p.z) < 3) ?? null; }
+  over(p) { return this.list.find(h => h.plan.unit && tilesOf(h).some(([x, z]) => Math.abs(x - p.x) < 1 && Math.abs(z - p.z) < 1)) ?? null; }
   lay(x, z, turn, kind) { this.list.push(this.make({ open: true, kind, x, z, turn })); this.settle(); }
   /** Whether the yard's edges lie between the tiles of the houses, so that foundations meet it. */
   onTiles(x, z, turn) { const f = fit(x, z, turn, [SITE.wide, SITE.deep], 0, 2); return Math.abs(f.x - x) + Math.abs(f.z - z) < 0.01; }
@@ -394,9 +396,11 @@ export class Halls {
   /** Why a place has to stay free, or null. up: for something on a higher storey, which can be over a single machine. */
   why(x, z, more = 0, up = false) { const h = this.list.find(h => !(up && h.plan.unit) && h.plan.isKept(own(h, { x, z }), more)); return !h ? null : h.plan.unit ? `Keep the space around the ${h.plan.machines[0].name} free` : 'Keep the factory and its lane free'; }
   /** Why a piece of ground on the grid can't be built on, or null. */
-  keep({ x, z, hw, hl }, up = false) { const n = Math.ceil(hw * 2) + 1, m = Math.ceil(hl * 2) + 1, w = Math.max(0, hw - 0.1), l = Math.max(0, hl - 0.1); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const no = this.why(x + (i / Math.max(1, n - 1) * 2 - 1) * w, z + (j / Math.max(1, m - 1) * 2 - 1) * l, 0, up); if (no) return no; } return null; }      // a wall is only 0.1 wide on one side
+  keep({ x, z, hw, hl }, up = false) { if (!hw && !hl && this.list.some(h => this.isFree(h, x, z))) return null; const n = Math.ceil(hw * 2) + 1, m = Math.ceil(hl * 2) + 1, w = Math.max(0, hw - 0.1), l = Math.max(0, hl - 0.1); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const no = this.why(x + (i / Math.max(1, n - 1) * 2 - 1) * w, z + (j / Math.max(1, m - 1) * 2 - 1) * l, 0, up); if (no) return no; } return null; }      // a wall is only 0.1 wide on one side
 
   // ---------- using it ----------
+  /** The foundation behind a machine without a tank: a pole may stand in the middle of it. */
+  isFree(h, x, z) { const p = own(h, { x, z }); return !!h.plan.unit && h.plan.pad.z < 0 && Math.abs(p.x) < 0.5 && p.z > -3 && p.z < -1.5; }
   reach(pos) { return this.list.filter(h => h.plan.inHall(own(h, pos), 1.5)); }
   /** Points along the walls, close to the player. */
   points(h, pos) {
@@ -470,7 +474,7 @@ export class Halls {
         if (to < 0) {      // a few small things can lie loose beside it on the input, the machine takes them from there too
           if (!STORES[i].feed || reaches(kind) || isPart(kind) || free.length >= 12) { no = true; break; }
           const [dx, dz] = STEP[baseOf(kind)], there = [...boxes, ...this.standing(h).map(o => reaches(o.kind) || isPart(o.kind) ? this.boxOf(h, o) : { ...own(h, o), y: o.y - h.group.position.y, high: 0.1, hw: dx / 2, hl: dz / 2 }), ...h.plan.tables(0).flatMap(j => { let up = 0; return this.piles(h, j).flatMap(([base, pile]) => { const from = up; up += Math.ceil(pile.length / this.each(h, j, base)) * highOf(base); return pile.map((k, n) => this.taken(h, j, k, n, from)); }); }), ...free]; let spot = null;
-          for (let a = Math.floor(2 / dx) - 1; a >= 0 && !spot; a--) for (let b = Math.floor(2 / dz) - 1; b >= 0 && !spot; b--) { const p = { kind, x: -3 + (a + 0.5) * 2 / Math.floor(2 / dx), z: -1 + (b + 0.5) * 2 / Math.floor(2 / dz), y: 0.041, high: 0.1, hw: dx / 2, hl: dz / 2 }; if (!there.some(o => meet(p, o))) spot = p; }
+          for (let a = Math.floor(2 / dx) - 1; a >= 0 && !spot; a--) for (let b = Math.floor(2 / dz) * h.plan.pad.hl - 1; b >= 0 && !spot; b--) { const p = { kind, x: -3 + (a + 0.5) * 2 / Math.floor(2 / dx), z: h.plan.pad.z - h.plan.pad.hl + (b + 0.5) * 2 / Math.floor(2 / dz), y: 0.041, high: 0.1, hw: dx / 2, hl: dz / 2 }; if (!there.some(o => meet(p, o))) spot = p; }
           if (!spot) { no = true; break; } free.push(spot); continue;
         }
         const s = h.stock[to]; if (s.at(-1)?.[0] === kind) s.at(-1)[1]++; else s.push([kind, 1]);
@@ -546,7 +550,7 @@ export class Halls {
     const out = [];
     for (const h of this.list) if (this.done(h) && h.plan.inHall(own(h, p), far)) h.plan.STORES.forEach((s, i) => {
       if (!s.bay && !s.tray) return;
-      if (s.feed) { const half = h.plan.tables(0).length / 2; if (i % half) return; const at = { ...point(h, s.x, i ? -0.5 : 0.5), y: h.group.position.y + s.y, turn: h.turn + Math.PI / 2 }; if (Math.hypot(at.x - p.x, at.z - p.z) <= far) out.push({ hall: h, store: i, name: s.name, takes: s.takes, tray: false, feed: true, stock: h.stock.slice(i, i + half).flat(), at }); return; }      // half of the rows are as wide as a pallet
+      if (s.feed) { const half = h.plan.tables(0).length / (2 * h.plan.pad.hl); if (i % half) return; const at = { ...point(h, s.x, 0.5 - i / half), y: h.group.position.y + s.y, turn: h.turn + Math.PI / 2 }; if (Math.hypot(at.x - p.x, at.z - p.z) <= far) out.push({ hall: h, store: i, name: s.name, takes: s.takes, tray: false, feed: true, stock: h.stock.slice(i, i + half).flat(), at }); return; }      // two rows, or three for logs, are as wide as a pallet
       const across = s.lane || !s.spot && !s.tray && (!!s.flip || !s.out), d = s.tray && !s.spot ? 0 : s.out || Math.sign(s.col ?? 0) * 0.5, at = { ...point(h, s.x + (across ? d : 0), s.z + (across ? 0 : d)), y: h.group.position.y + s.y, turn: h.turn + (across ? Math.PI / 2 : 0) }; if (Math.hypot(at.x - p.x, at.z - p.z) > far) return;
       out.push({ hall: h, store: i, name: s.name, takes: s.takes, tray: !!s.tray, stock: h.stock[i], at });
     });
@@ -557,7 +561,7 @@ export class Halls {
   /** How many of a kind lie on the table of a machine. */
   has(h, k, kind) { return h.plan.tables(k).reduce((n, i) => n + this.count(h, i, kind), 0) + this.standing(h).reduce((n, o) => n + (o.kind === kind ? 1 : inCrate(o.kind)?.kind === kind ? inCrate(o.kind).n : 0), 0); }
   /** Loose things that stand on the input of a single machine, like a loaded pallet that the forklift brought or a crate. The machine takes from them too. items: set from outside. */
-  standing(h, side = -2) { return h.plan.unit && this.items ? this.items.loose.filter(o => { if (Math.abs(o.x - h.x) > 4 || Math.abs(o.z - h.z) > 4) return false; const p = own(h, o); return Math.abs(p.x - side) < 1.05 && Math.abs(p.z) < 1.15 && o.y < 3; }) : []; }
+  standing(h, side = -2) { return h.plan.unit && this.items ? this.items.loose.filter(o => { if (Math.abs(o.x - h.x) > 4 || Math.abs(o.z - h.z) > 4) return false; const p = own(h, o), { z, hl } = h.plan.pad; return Math.abs(p.x - side) < 1.05 && Math.abs(p.z - z) < hl + 0.15 && o.y < 3; }) : []; }
   /** The crates and pallets that stand on its output, also a crate on a pallet. */
   ready(h) { return this.standing(h, 2).filter(o => isSnap(o.kind)); }
   /** Whether someone may put a kind of thing in a crate or on a pallet: those on the output of a machine are only for what it makes. */

@@ -16,7 +16,8 @@ export const PAY = 10, OWED = 10, FROM = 9 * 60, UNTIL = 17 * 60, UP = 7 * 60, B
 // The names go through the alphabet, one for each letter and then another one for each, so that the player can tell who came when.
 // Whoever worked eats after work, from a crate at their home or from the floor inside. Without food they don't work for REST days, and then not before they had breakfast.
 /** MEAL: how many of a kind are a meal, DINNER: until when someone waits for theirs. */
-export const MEAL = { berries: 4, carrot: 2, baked: 1, friedegg: 1, cooked: 1 }, DINNER = 22 * 60, REST = 3;
+export const MEAL = { berries: 4, carrot: 2, baked: 1, friedegg: 1, cooked: 1 }, DINNER = 22 * 60, REST = 3, FRIGHT = 90;      // FRIGHT: for how many minutes someone who saw a bear stays at home
+
 const ASIDE = 3.8;      // how far from the front door a crate still belongs to the house, which is all of a porch
 const NAMES = ['Ada', 'Ben', 'Clara', 'Dan', 'Emma', 'Finn', 'Greta', 'Hugo', 'Iris', 'Jack', 'Kate', 'Leo', 'Mia', 'Nick', 'Olga', 'Paul', 'Quinn', 'Rosa', 'Simon', 'Tina', 'Umar', 'Vera', 'Walter', 'Xenia', 'Yuri', 'Zoe',
   'Adam', 'Bella', 'Carl', 'Dora', 'Erik', 'Fiona', 'George', 'Helen', 'Ivan', 'Julia', 'Kurt', 'Lena', 'Marco', 'Nina', 'Oscar', 'Petra', 'Quentin', 'Rita', 'Stefan', 'Tom', 'Ursula', 'Victor', 'Wanda', 'Xander', 'Yara', 'Zack'];
@@ -277,10 +278,12 @@ export class Workers {
     const h = w.hall, [kind, n] = w.hands, i = h.plan.STORES.findIndex((s, i) => s.bay && !this.halls.refuses(h, i, kind, () => '')); if (i < 0) return this.empty(w);
     const b = this.stand(h, i); w.task = { from: null, to: i, kind, n }; w.steps = [...this.inside(h, own(h, w.body.pos), b), { ...world(h, b.x, b.z) }, { at: i, wait: 0.3, then: () => this.lay(w, i) }];
   }
+  /** Someone outside sees a bear or wolves: they go home and stay there for a while. */
+  flee(w, minutes, what = 'a bear') { if (w.where !== 'field' || w.fright > minutes) return; w.fright = minutes + FRIGHT; w.scare = what; w.steps = []; if (w.hands) this.empty(w); w.thought = 0; this.news(`${w.name} saw ${what} and runs home`); }
   /** Decides what to do next. */
   think(w, minutes) {
     if (w.hall && (!this.halls.list.includes(w.hall) || !this.halls.done(w.hall))) { if (w.hands) this.empty(w); w.hall = WORK[w.job] ? this.places(w.bed)[0] ?? null : null; w.task = null; if (w.where === 'hall') return this.toHome(w); }
-    if (WORK[w.job]) w.hall ??= this.places(w.bed)[0] ?? null; w.home = this.homeOf(w.bed); const day = this.awake(minutes), work = this.shift(minutes, w) && this.willing(w, minutes) && this.fit(w, minutes) && !w.home.problem, on = work && WORK[w.job] && w.hall;
+    if (WORK[w.job]) w.hall ??= this.places(w.bed)[0] ?? null; w.home = this.homeOf(w.bed); const day = this.awake(minutes), work = this.shift(minutes, w) && this.willing(w, minutes) && this.fit(w, minutes) && !w.home.problem && !(w.fright > minutes), on = work && WORK[w.job] && w.hall;
     if (JOBS[w.job]) return this.jobs.think(w, work, day); if (w.where === 'field') return this.jobs.stop(w);
     if (w.held && w.where === 'home') return; if (w.where === 'home') { if (on) this.toWork(w); else if (day && !w.bed.trailer && !w.home.problem) this.toPorch(w); return; }
     if (w.where === 'porch') { if (on) this.toWork(w); else if (!day || w.home.problem) this.toHome(w); return; }
@@ -291,7 +294,7 @@ export class Workers {
   }
   /** What someone is doing, in words. name(kind), many(kind): what things are called. */
   doing(w, minutes, many) {
-    if (w.coming) return `${w.name} is on the way here`; const on = this.shift(minutes, w); if (on && w.job && !this.willing(w, minutes) && w.where !== 'home') return `${w.name} stopped until you pay €${this.due(w)}`; if (w.meal) return `${w.name} is eating`; if ((w.where === 'porch' || w.where === 'home') && this.awake(minutes) && !w.home?.problem) { const wait = w.hunger + REST + 1 - Math.floor(minutes / 1440); if (w.hunger >= 0) return `${w.name} missed a meal and needs breakfast ${wait > 0 ? `in ${wait === 1 ? 'one day' : `${wait} days`}` : `from 7:00 to 9:00`}`; if (w.day > w.fed && !on && !this.feeds(w)) return `${w.name} has nothing to eat`; } if (w.home?.problem) return `${w.name} can't work. ${w.home.problem}`; if (w.where === 'field') return `${w.name} ${w.say ?? 'is at work'}`; if (JOBS[w.job] && on && w.why && w.where !== 'home') return `${w.name} can't go on: ${w.why}`; if (w.bed.trailer && w.where === 'home' && this.awake(minutes)) return on && !w.held && w.why ? `${w.name} can't go on: ${w.why}` : `${w.name} sits inside`; if (w.where === 'home') return on ? `${w.name} gets up` : `${w.name} sleeps here`;
+    if (w.coming) return `${w.name} is on the way here`; const on = this.shift(minutes, w); if (on && w.job && !this.willing(w, minutes) && w.where !== 'home') return `${w.name} stopped until you pay €${this.due(w)}`; if (w.meal) return `${w.name} is eating`; if (w.fright > minutes) return `${w.name} ${w.where === 'porch' || w.where === 'home' ? 'hides from' : 'runs home from'} ${w.scare}`; if ((w.where === 'porch' || w.where === 'home') && this.awake(minutes) && !w.home?.problem) { const wait = w.hunger + REST + 1 - Math.floor(minutes / 1440); if (w.hunger >= 0) return `${w.name} missed a meal and needs breakfast ${wait > 0 ? `in ${wait === 1 ? 'one day' : `${wait} days`}` : `from 7:00 to 9:00`}`; if (w.day > w.fed && !on && !this.feeds(w)) return `${w.name} has nothing to eat`; } if (w.home?.problem) return `${w.name} can't work. ${w.home.problem}`; if (w.where === 'field') return `${w.name} ${w.say ?? 'is at work'}`; if (JOBS[w.job] && on && w.why && w.where !== 'home') return `${w.name} can't go on: ${w.why}`; if (w.bed.trailer && w.where === 'home' && this.awake(minutes)) return on && !w.held && w.why ? `${w.name} can't go on: ${w.why}` : `${w.name} sits inside`; if (w.where === 'home') return on ? `${w.name} gets up` : `${w.name} sleeps here`;
     if (WORK[w.job] && !w.hall) return `${w.name} has no factory to work in`; if (w.where === 'porch' || w.where === 'out' && w.to === 'porch') return w.job === null && !w.paid ? `${w.name} waits for something to do` : w.job ? `${w.name} is off until 9:00` : `${w.name} has time off`;
     if (w.where === 'out') return `${w.name} is on the way ${w.to === 'work' ? 'to the factory' : 'home'}`;
     return w.task ? `${w.name} carries ${many(baseOf(w.task.kind))}` : `${w.name} has nothing to carry now`;
@@ -335,11 +338,11 @@ export class Workers {
       const { body, bed } = w, { trailer } = bed;
       if (trailer) { const held = !!(trailer.front || trailer.onto); if (held !== !!w.held) { w.held = held; if (w.where === 'out' ? held || w.to === 'home' : held && w.where !== 'home') this.goIn(w); } }
       if (!w.steps.length && (w.thought -= dt) <= 0) { w.thought = 0.5; this.think(w, minutes); this.count(w, minutes); }
-      const close = Math.hypot(body.pos.x - pos.x, body.pos.z - pos.z) < far; this.step(w, dt, close, pos);
+      const close = Math.hypot(body.pos.x - pos.x, body.pos.z - pos.z) < far; const rush = w.fright > minutes && w.where !== 'home' && w.where !== 'porch' ? 1.8 : 1; this.step(w, dt * rush, close, pos);
       if (trailer) { bed.inside = w.where === 'home'; if (bed.inside) { this.ride(w, dt, minutes, close); continue; } if (body.object.parent !== this.scene) { this.scene.add(body.object); this.grip(w); } }
       body.object.visible = close; if (!close) { body.pos.y = groundAt(body.pos.x, body.pos.z); continue; }
       if (w.where === 'porch' && !w.steps.length) { const near = apart(body.pos, pos) < 6, a = near ? Math.atan2(pos.x - body.pos.x, pos.z - body.pos.z) : w.ahead ?? body.facing; this.face(body, Math.sin(a), Math.cos(a), dt); }      // looks at the player who comes to them
-      const y = trailer ? this.floorFor(w) : groundAt(body.pos.x, body.pos.z); body.pos.y += (y - body.pos.y) * (1 - Math.exp(-14 * dt)); body.animate(dt);
+      const y = trailer ? this.floorFor(w) : groundAt(body.pos.x, body.pos.z); body.pos.y += (y - body.pos.y) * (1 - Math.exp(-14 * dt)); body.animate(dt * rush);
       const lies = w.where === 'home' && !w.steps.length && !this.awake(minutes), { object } = body; object.rotation.order = 'YXZ'; object.rotation.x = 0; object.scale.setScalar(1);
       if (lies) { const p = besideBed(w.bed, 0, 0.88); object.scale.setScalar(0.92); object.position.set(p.x, w.bed.group.position.y + LYING + 0.1, p.z); object.rotation.set(-Math.PI / 2, w.bed.turn, 0); }
     }

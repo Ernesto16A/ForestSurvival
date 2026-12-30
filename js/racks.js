@@ -28,17 +28,17 @@ const COILS = [-0.175, 0.175].map(x => ({ x, y: -0.03, z: 0.085, turn: basis([1,
 /** A trailer home comes with a rack for three tools on its back, which looks like the ones on walls. It is its bay 'rear'. Every other rack on a vehicle is a small one for one tool. */
 export const isRear = r => r.bay === 'rear'; const isSmall = r => r.mount === 'cart' && !isRear(r);
 const slotsOf = r => r.fuel ? CANS : r.hose ? COILS : isSmall(r) ? ONE_SLOT : THREE_SLOTS;
-/** How each kind of tool hangs: heads that are flat lie along the board, shears hang with their bow over a peg, and a sword with its guard on the pegs and its point down. */
-const BROAD = { up: basis([1, 0, 0], [0, 1, 0], [0, 0, 1]), flat: basis([0, 1, 0], [1, 0, 0], [0, 0, -1]) }, DOWN = basis([0, 0, 1], [0, -1, 0], [1, 0, 0]), BACK = { up: basis([0, 0, 1], [-1, 0, 0], [0, -1, 0]), flat: basis([0, 1, 0], [-1, 0, 0], [0, 0, 1]) };
+/** How each kind of tool hangs: heads that are flat lie along the board, shears hang with their bow over a peg, and a brush with its head on the pegs, a sword with its guard on them and its point down. */
+const isFlat = like => like === 'shovel' || like === 'brush', BROAD = { up: basis([1, 0, 0], [0, 1, 0], [0, 0, 1]), flat: basis([0, 1, 0], [1, 0, 0], [0, 0, -1]) }, DOWN = basis([0, 0, 1], [0, -1, 0], [1, 0, 0]), BACK = { up: basis([0, 0, 1], [-1, 0, 0], [0, -1, 0]), flat: basis([0, 1, 0], [-1, 0, 0], [0, 0, 1]) };
 /** Whether a rack hangs below another one. Its pegs are longer, so that the tools on the two pass each other. */
 const below = r => !!r.cart && highOf(r.cart, r.bay) < fitOf(r.cart).high;
 const slotOf = (r, kind, i) => {
   if (r.fuel) return CANS[i]; if (r.hose) return COILS[i]; const at = slotsOf(r)[i], s = below(r) ? { ...at, z: at.z + 0.15 } : at, like = baseOf(kind);
   if (isSmall(r)) {
-    const back = r.cart.big && r.bay * r.side < 0, at = like === 'shears' ? { ...s, x: -0.08, y: 0.085 } : like === 'sword' ? { ...s, x: -0.29, y: 0.055 } : like === 'pickaxe' && !r.cart.model && !r.cart.big ? { ...s, x: 0 } : s;      // back: the other way round, as the head would be in a wheel of the horse cart
-    return { ...at, x: back ? -at.x : at.x, way: back ? -1 : 1, turn: back ? like === 'shovel' ? BACK.flat : BACK.up : like === 'shovel' ? BROAD.flat : s.turn };
+    const back = r.cart.big && r.bay * r.side < 0, at = like === 'brush' ? { ...s, x: 0.05 } : like === 'shears' ? { ...s, x: -0.08, y: 0.085 } : like === 'sword' ? { ...s, x: -0.29, y: 0.055 } : like === 'pickaxe' && !r.cart.model && !r.cart.big ? { ...s, x: 0 } : s;      // back: the other way round, as the head would be in a wheel of the horse cart
+    return { ...at, x: back ? -at.x : at.x, way: back ? -1 : 1, turn: back ? isFlat(like) ? BACK.flat : BACK.up : isFlat(like) ? BROAD.flat : s.turn };
   }
-  return like === 'shovel' ? { ...s, y: 0.03, turn: BROAD.up } : like === 'shears' ? { ...s, x: s.x + 0.05, y: 0.07, way: -1, turn: DOWN } : like === 'sword' ? { ...s, y: 0.458, way: -1, turn: DOWN } : s;
+  return like === 'shovel' ? { ...s, y: 0.03, turn: BROAD.up } : like === 'brush' ? { ...s, y: 0.17, turn: BROAD.up } : like === 'shears' ? { ...s, x: s.x + 0.05, y: 0.07, way: -1, turn: DOWN } : like === 'sword' ? { ...s, y: 0.458, way: -1, turn: DOWN } : s;
 };
 
 /** The pieces that are there are solid, the ones still needed are ghosts. */

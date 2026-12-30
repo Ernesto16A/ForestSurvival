@@ -72,6 +72,7 @@ export function talk(workers, w, minutes, time) {
   if (w.held) return w.where === 'home' ? 'I am inside. You can drive now, and I stay in here until you unhitch the trailer.' : 'I am going inside, so that you can drive.';
   if (!w.job) return `I have no work${due ? `, and you owe me €${due}` : ''}. Write something on my contract beside the front door.`;
   if (!workers.willing(w, minutes)) return `I stopped working. You owe me €${due}. You can pay me at the contract beside the front door.`;
+  if (w.fright > minutes) return `I saw ${w.scare} and ran home. I go out again at ${time(w.fright)}.`;
   const fare = hunger(workers, w, minutes, time); if (fare && w.hunger >= 0) return `${fare}${due ? ` You owe me €${due}.` : ''}`;
   const [no, know] = trouble(workers, w, time, on), kinds = w.job === 'gather' && w.items, does = kinds ? `gathering ${list(kinds.map(gathered))}` : doing(job ? doesOf(w) : WORK[w.job]), out = [];
   if (no) out.push(no); else if (w.where === 'field') out.push(`I'm ${doing(w.say ?? doesOf(w))}.`); else if (w.where === 'hall') out.push(w.task ? `I'm carrying ${nameOf(w.task.kind)}${w.task.kind === 'iron' ? '' : 's'} in the factory.` : 'All is well in the factory. The machines are running.'); else if (on) out.push(`I'm about to start with ${does}.`);

@@ -36,3 +36,19 @@ export function hoot(far, side) {
     g.gain.value = 0; g.gain.setValueCurveAtTime(Float32Array.from({ length: 24 }, (_, k) => Math.max(0, Math.sin(k / 23 * Math.PI)) ** 0.8 * strength * part), s, long); o.connect(g).connect(out); o.start(s); o.stop(s + long);
   }
 }
+/** The growl of a bear: a deep, rough tone with breath in it. much: 1 for a warning, more when it attacks. */
+export function growl(far, side, much = 1) {
+  const v = loud(far, 70) * Math.min(1.4, much), c = v > 0.002 && ready(); if (!c) return; const t = c.currentTime + 0.02, long = 0.9 + much * 0.35, out = c.createGain(), pan = c.createStereoPanner?.(), low = c.createBiquadFilter(), rough = c.createGain(), shake = c.createOscillator(), deep = c.createGain();
+  if (pan) { pan.pan.value = Math.max(-0.8, Math.min(0.8, side)); out.connect(pan).connect(master); } else out.connect(master); low.type = 'lowpass'; low.frequency.setValueAtTime(260, t); low.frequency.linearRampToValueAtTime(620 * Math.min(1.3, much), t + long * 0.35); low.frequency.linearRampToValueAtTime(220, t + long); low.connect(rough).connect(out);
+  rough.gain.value = 0.6; shake.frequency.value = 24; deep.gain.value = 0.4; shake.connect(deep).connect(rough.gain); shake.start(t); shake.stop(t + long + 0.05); out.gain.setValueAtTime(0.0001, t); out.gain.exponentialRampToValueAtTime(0.75 * v, t + long * 0.25); out.gain.exponentialRampToValueAtTime(0.0001, t + long);
+  for (const [f, part] of [[62, 0.7], [93, 0.35]]) { const o = c.createOscillator(), g = c.createGain(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.frequency.linearRampToValueAtTime(f * 1.25, t + long * 0.3); o.frequency.linearRampToValueAtTime(f * 0.8, t + long); g.gain.value = part; o.connect(g).connect(low); o.start(t); o.stop(t + long + 0.05); }
+  const n = Math.floor(c.sampleRate * long), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; g.gain.value = 0.5; s.connect(g).connect(low); s.start(t);
+}
+/** The howl of a wolf far off: it rises, stays, and sinks a little, and another one joins in. */
+export function howl(far, side) {
+  const v = loud(far, 260), c = v > 0.002 && ready(); if (!c) return; const pan = c.createStereoPanner?.(), low = c.createBiquadFilter(), t0 = c.currentTime + 0.02; low.type = 'lowpass'; low.frequency.value = 1100; if (pan) { pan.pan.value = Math.max(-0.8, Math.min(0.8, side)); low.connect(pan).connect(master); } else low.connect(master);
+  for (const [late, pitch, part, long] of [[0, 1, 0.34, 3.1], [1.1, 1.19, 0.2, 2.7]]) {
+    const t = t0 + late, g = c.createGain(), shake = c.createOscillator(), deep = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(part * v, t + 0.45); g.gain.setValueAtTime(part * v, t + long * 0.65); g.gain.exponentialRampToValueAtTime(0.0001, t + long); g.connect(low); shake.frequency.value = 5; deep.gain.value = 5; shake.connect(deep); shake.start(t); shake.stop(t + long);
+    for (const [type, k, loudness] of [['sine', 1, 1], ['triangle', 2, 0.16]]) { const o = c.createOscillator(), m = c.createGain(); o.type = type; o.frequency.setValueAtTime(290 * pitch * k, t); o.frequency.exponentialRampToValueAtTime(455 * pitch * k, t + 0.75); o.frequency.linearRampToValueAtTime(470 * pitch * k, t + long * 0.6); o.frequency.exponentialRampToValueAtTime(350 * pitch * k, t + long); deep.connect(o.frequency); m.gain.value = loudness; o.connect(m).connect(g); o.start(t); o.stop(t + long + 0.05); }
+  }
+}
