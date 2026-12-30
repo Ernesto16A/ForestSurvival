@@ -155,6 +155,7 @@ export class Belts {
   taken(x, z, things, mine) {
     for (const b of this.list) if (b.up) { const [dx, dz] = DIRS[b.q], a = (x - b.x) * dx + (z - b.z) * dz, c = Math.abs((x - b.x) * dz - (z - b.z) * dx); if (a > -0.5 && a < b.climb + 1 && c < 0.8) return a < 0.5 ? 'The conveyor up to the silo starts here. Lead others onto it' : 'The conveyor up to the silo is in the way'; }
     for (const m of this.mines.list) { const r = this.mines.rockAt(m); if (Math.hypot(r.x - x, r.z - z) < 1.42) return 'Leave room to mine at the rock'; if (m !== mine && Math.abs(m.x - x) < 2 && Math.abs(m.z - z) < 2) return 'The mine is in the way'; }
+    if (obstaclesNear(x, z).some(o => o.heap && Math.hypot(o.x - x, o.z - z) < o.r + 0.42)) return 'A heap is in the way. Pick it up first';
     return obstaclesNear(x, z).some(o => !o.belt && Math.hypot(o.x - x, o.z - z) < o.r + 0.42) || things.some(o => Math.hypot(o.x - x, o.z - z) < 0.65) ? 'Something is in the way' : null;
   }
   /** Why things of different kinds would meet when a square is laid or turned like this, or null. */

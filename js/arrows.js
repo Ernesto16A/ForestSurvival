@@ -11,7 +11,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const solid = (list, p) => list.find(o => !o.sheep && !((o.top ?? 9) < p.y) && !((o.low ?? 0) > p.y) && Math.hypot(o.x - p.x, o.z - p.z) < o.r);
 
 export class Arrows {
-  /** beasts: gives the animals that can be hit as [{ kit, s, points, r }]. hit: called with one of those. */
+  /** beasts: gives the animals that can be hit as [{ kit, s, points, r }]. hit: called with one of those. missed(x, z), if it is set: called where one lands. */
   constructor(scene, items, beasts, hit) { this.scene = scene; this.items = items; this.beasts = beasts; this.hit = hit; this.list = []; }
   reset() { for (const a of this.list) this.scene.remove(a.mesh); this.list = []; }
   struck(list, p) { return list.find(b => b.points.some(q => Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) < b.r)); }
@@ -36,7 +36,7 @@ export class Arrows {
       for (let i = 0; i < n; i++) {
         const x = pos.x, y = pos.y, z = pos.z; pos.addScaledVector(v, h); v.y -= FALL * h; const beast = this.struck(beasts, pos), wall = !beast && solid(near, pos), floor = groundAt(pos.x, pos.z, y);
         if (!beast && !wall && pos.y > floor && a.time < 12) continue;
-        if (wall) { pos.x = x; pos.z = z; } if (beast) this.drop(a); else this.land(a, wall, groundAt(pos.x, pos.z, y)); if (beast) this.hit(beast, a.power); break;
+        if (wall) { pos.x = x; pos.z = z; } if (beast) this.drop(a); else this.missed?.(pos.x, pos.z), this.land(a, wall, groundAt(pos.x, pos.z, y)); if (beast) this.hit(beast, a.power); break;
       }
       if (a.rest || !this.list.includes(a)) continue; a.mesh.position.copy(pos); a.mesh.quaternion.setFromUnitVectors(UP, dir.copy(v).normalize());
     }

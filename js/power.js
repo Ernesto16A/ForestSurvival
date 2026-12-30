@@ -55,7 +55,7 @@ PIECES.pump = PUMP_PIECES; PIECES.lamp = LAMP_PIECES;
 const WHEEL = merge([[drum(0.4, 0.07, 0, 0, 0, 16, 'x'), DARK], [drum(0.31, 0.08, 0, 0, 0, 16, 'x'), RED], [drum(0.07, 0.12, 0, 0, 0, 8, 'x'), CREAM], ...[0, 1, 2, 3].map(i => { const g = new THREE.BoxGeometry(0.095, 0.6, 0.05); g.rotateX(i * Math.PI / 4); return [g, CREAM]; })]);
 const PUFF = new THREE.IcosahedronGeometry(0.15, 0), SMOKE = new THREE.MeshLambertMaterial({ color: '#77736f', transparent: true, opacity: 0.45, depthWrite: false, flatShading: true }), PUFFS = 5, LUMPS = 8;
 /** Where a wire goes to on a machine, before it is turned: the machines are in halls.js. */
-const ON = { saw: [0.06, 1.68, -0.62], 'packing bench': [0.06, 2.07, 0], 'parts machine': [0.06, 2.33, 0.38], steelworks: [0.62, 1.64, -0.12], 'electric furnace': [0.06, 2.16, -0.57], 'electric crafter': [0.06, 1.86, 0.1], refinery: [0.46, 1.68, -0.42], 'powder mill': [0.62, 1.79, 0.12] }, FOOT = merge(knob(0, 0, 0));
+const ON = { saw: [0.06, 1.68, -0.62], 'packing bench': [0.06, 2.07, 0], 'parts machine': [0.06, 2.33, 0.38], steelworks: [0.62, 1.64, -0.12], 'electric furnace': [0.06, 2.16, -0.57], 'electric crafter': [0.06, 1.86, 0.1], refinery: [0.46, 1.68, -0.42], tower: [0, 2.9, 0], 'powder mill': [0.62, 1.79, 0.12] }, FOOT = merge(knob(0, 0, 0));
 const joined = new Map();
 /** The shapes of what is there, or of what is still missing. */
 function shape(kind, have, real) {
@@ -96,7 +96,7 @@ const smaller = s => s.kind !== 'pump' || s.six ? s : { ...s, ...(p => ({ x: Mat
 
 export class Power {
   /** list: generators and poles. wires: { a, b, kind, mesh }, each from one of those or a machine to another, kind: 'wire' or 'cable'. halls: where the machines are. from: what a wire was begun at. drop(kind, place): puts a wire on the ground whose end is gone. */
-  constructor(scene, saved, { calm, houses, halls, items, drop }) { Object.assign(this, { scene, calm, houses, halls, items, drop, list: [], wires: [], from: null, wait: 0, nets: null }); this.own = own; this.trial = strand(GOOD); this.trial.visible = false; this.trial.frustumCulled = false; scene.add(this.trial); this.lamps = new Lamps(this); scene.onBeforeRender = (r, s, camera) => this.lamps.show(camera); this.reset(saved); }
+  constructor(scene, saved, { calm, houses, halls, items, drop, tower }) { Object.assign(this, { scene, calm, houses, halls, items, drop, tower, list: [], wires: [], from: null, wait: 0, nets: null }); this.own = own; this.trial = strand(GOOD); this.trial.visible = false; this.trial.frustumCulled = false; scene.add(this.trial); this.lamps = new Lamps(this); scene.onBeforeRender = (r, s, camera) => this.lamps.show(camera); this.reset(saved); }
   reset(saved) {
     for (const o of this.list) this.scene.remove(o.group); for (const w of this.wires) this.unhang(w); this.list = (saved?.list ?? []).map(s => this.make(smaller(s))); this.wires = []; this.from = null; this.settle();
     const find = ([x, z]) => [...this.list, ...this.machines()].find(o => apart(o, { x, z }) < 0.1 || o.was && apart(o.was, { x, z }) < 0.1); for (const [p, q, kind] of saved?.wires ?? []) { const a = find(p), b = find(q); if (a && b) this.join(a, b, kind === 'cable' || this.poled(a, b) ? 'cable' : 'wire'); }      // in older games there were wires on poles: those are cables now
@@ -164,7 +164,8 @@ export class Power {
   clearings() { return this.list.filter(o => o.plan.base).map(o => ({ x: o.x, z: o.z, wide: o.plan.pumps ? 4.2 : 1.9 })); }
 
   // ---------- wires ----------
-  machines() { return this.halls.list.filter(h => h.plan.unit && this.halls.done(h)); }
+  /** Machines, and the socket of the monument. */
+  machines() { return [...this.halls.list.filter(h => h.plan.unit && this.halls.done(h)), ...(this.tower?.list ?? []).filter(t => t.stage > 1).map(t => t.socket)]; }
   /** What a wire can go to, close to a place. */
   posts(pos) { return [...this.list.filter(o => this.done(o) && (o.plan.pumps ? toPump(own(o, pos)) < 1.7 : apart(o, pos) < (o.plan.burns ? 3 : 2.8))), ...this.machines().filter(h => apart(h, pos) < 3.6)]; }
   postPoints(o) { return this.list.includes(o) ? this.points(o) : [0.5, 1.1, 1.7].flatMap(y => [-0.5, 0.06, 0.6].map(x => ({ ...at(o, x, 0), y: o.group.position.y + y }))); }

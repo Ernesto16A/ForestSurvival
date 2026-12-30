@@ -78,9 +78,9 @@ export class Fields {
     this.scene = scene; this.list = []; this.map = new Map(); this.now = 0; this.wait = 0; this.room = 0;
     this.marker = new THREE.Mesh(frame, GHOST); this.marker.position.y = 0.07; this.marker.renderOrder = 2; this.marker.visible = false; scene.add(this.marker); this.reset(saved);
   }
-  /** Each square is { x, z, at, wet, spent, crop }. crop: what grows there, see CROPS. spent: whether it was cut and the hoe wasn't there since. at: when it was sown, in game minutes, or null while it is empty. wet: when that was watered, or null. */
-  reset(saved) { this.list = (saved ?? []).map(([x, z, at = null, wet = null, spent = 0, crop = 'wheat']) => ({ x, z, at, wet, spent: !!spent, crop: CROPS[crop] ? crop : 'wheat' })); this.map = new Map(this.list.map(f => [key(f.x, f.z), f])); this.show(null); this.changed(); }
-  save() { return this.list.map(f => f.spent ? [f.x, f.z, null, null, 1, ...(isRoot(f.crop) ? [f.crop] : [])] : f.at === null ? [f.x, f.z] : f.crop !== 'wheat' ? [f.x, f.z, Math.round(f.at), f.wet === null ? null : Math.round(f.wet), 0, f.crop] : [f.x, f.z, Math.round(f.at), ...(f.wet === null ? [] : [Math.round(f.wet)])]); }
+  /** Each square is { x, z, at, wet, spent, crop }. crop: what grows there, see CROPS. spent: whether it was cut and the hoe wasn't there since. at: when it was sown, in game minutes, or null while it is empty. wet: when that was watered, or null. again: whether a farmer may put the same crop in once more: it was cut here, and nobody but a farmer loosened the ground since. */
+  reset(saved) { this.list = (saved ?? []).map(([x, z, at = null, wet = null, spent = 0, crop = 'wheat', again = 0]) => ({ x, z, at, wet, spent: !!spent, crop: CROPS[crop] ? crop : 'wheat', again: !!again })); this.map = new Map(this.list.map(f => [key(f.x, f.z), f])); this.show(null); this.changed(); }
+  save() { return this.list.map(f => f.at === null && f.again ? [f.x, f.z, null, null, +f.spent, f.crop, 1] : f.spent ? [f.x, f.z, null, null, 1, ...(isRoot(f.crop) ? [f.crop] : [])] : f.at === null ? [f.x, f.z] : f.crop !== 'wheat' ? [f.x, f.z, Math.round(f.at), f.wet === null ? null : Math.round(f.wet), 0, f.crop] : [f.x, f.z, Math.round(f.at), ...(f.wet === null ? [] : [Math.round(f.wet)])]); }
   changed() { setStrips('fields', this.list.map(f => ({ x: f.x, z: f.z, hw: 0.5, hl: 0.5 }))); this.wait = 0; }
 
   at(x, z) { return this.map.get(key(Math.floor(x) + 0.5, Math.floor(z) + 0.5)) ?? null; }
@@ -106,11 +106,12 @@ export class Fields {
     return { x, z, problem };
   }
   show(spot) { const m = this.marker; m.visible = !!spot; if (spot) { m.position.x = spot.x; m.position.z = spot.z; m.material = spot.problem ? BLOCKED : GHOST; } }
-  till(x, z) { const old = this.map.get(key(x, z)); if (old) { old.spent = false; this.wait = 0; return old; } const f = { x, z, at: null, wet: null, spent: false, crop: 'wheat' }; this.list.push(f); this.map.set(key(x, z), f); this.changed(); return f; }
+  /** same: by a farmer, who puts the same crop in again. */
+  till(x, z, same = false) { const old = this.map.get(key(x, z)); if (old) { old.spent = false; old.again &&= same; this.wait = 0; return old; } const f = { x, z, at: null, wet: null, spent: false, crop: 'wheat', again: false }; this.list.push(f); this.map.set(key(x, z), f); this.changed(); return f; }
   remove(f) { this.list.splice(this.list.indexOf(f), 1); this.map.delete(key(f.x, f.z)); this.changed(); }
-  sow(f, crop = 'wheat') { f.crop = crop; f.at = this.now; f.wet = null; this.wait = 0; }
+  sow(f, crop = 'wheat') { f.crop = crop; f.at = this.now; f.wet = null; f.again = false; this.wait = 0; }
   /** Cuts what is ripe. Gives how much it is. */
-  cut(f) { f.at = f.wet = null; f.spent = true; this.wait = 0; return CROPS[f.crop].gives ?? YIELD; }
+  cut(f) { f.at = f.wet = null; f.spent = f.again = true; this.wait = 0; return CROPS[f.crop].gives ?? YIELD; }
 
   update(dt, now, pos) {
     this.now = now; if ((this.wait -= dt) > 0) return; this.wait = 1.5;

@@ -18,6 +18,7 @@ const wheel = (x, y, r) => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 
 const ICONS = Object.fromEntries(Object.entries({
   house: 'M12 3L2.500 11.500H6V20.500H18V11.500H21.500z',
   factory: 'M3 20.500V10l6 4v-4l6 4V3.500h5v17z',
+  tower: 'M12 1l3.500 5h-1v3h1v9h2.500v4H6v-4h2.500V9h1V6h-1zM11 10.500v3h2v-3z',
   market: 'M4 4h16l2 6.500H2zM4 12h2.200v8.500H4zM17.800 12H20v8.500h-2.200zM7.500 14h9v3.500h-9z',
   mine: 'M3 10C7 3 17 3 21 10C18 8 15.500 7.400 13.500 7.200V21h-3V7.200C8.500 7.400 6 8 3 10z',
   furnace: 'M5 21V9.500L8.500 3h7L19 9.500V21zM12 11c-4 3.500-3.500 7.500 0 7.500s4-4 0-7.500z',
@@ -210,9 +211,9 @@ export class GameMap {
   marks() {
     if (performance.now() - this.marksAt < 400 && this.marksAt >= 0) return this.found;
     this.marksAt = performance.now();
-    const { markets, halls, factories, houses, mines, furnaces, sawmills, wells, troughs, fires, shelters, tables, trucks, trailers, carts, horses, foals, sheep, chickens, pigs, mineNames, silos, bunkers, power } = this.lists, out = [];
+    const { markets, halls, factories, houses, mines, furnaces, sawmills, wells, troughs, fires, shelters, tables, trucks, trailers, carts, horses, foals, sheep, chickens, pigs, mineNames, silos, bunkers, power, tower } = this.lists, out = [];
     const add = (kit, icon, name, color = BUILT, far = false) => { for (const it of kit.list) out.push({ it, x: it.x, z: it.z, icon, color, far, name: typeof name === 'string' ? name : name(it), ready: kit.done?.(it) ?? true }); };
-    add(markets, 'market', 'Market', BUILT, true); for (const h of halls.list) out.push({ it: h, x: h.x, z: h.z, icon: 'factory', color: BUILT, far: !h.plan.unit, name: h.plan.name, ready: halls.done(h) }); add(factories, 'factory', 'Factory', BUILT, true);
+    add(tower, 'tower', t => tower.done(t) ? 'Monument' : `Monument, stage ${t.stage + 1} of 3`, RED, true); add(markets, 'market', 'Market', BUILT, true); for (const h of halls.list) out.push({ it: h, x: h.x, z: h.z, icon: 'factory', color: BUILT, far: !h.plan.unit, name: h.plan.name, ready: halls.done(h) }); add(factories, 'factory', 'Factory', BUILT, true);
     for (const h of homes(houses.list)) out.push({ ...h, icon: 'house', color: HOME, far: true, name: h.tiles.map(p => houses.homeAt(p.x, p.z)).filter(o => o?.hires).sort((a, b) => b.hires - a.hires)[0]?.name ?? 'House', ready: true });
     add(mines, 'mine', m => mineNames[m.kind].name); add(bunkers, 'bunker', b => b.n ? `${b.pile ? 'Heap' : 'Bunker'}, ${b.n} ${massOf(b.kind)}` : 'Bunker'); add(silos, 'silo', s => s.n ? `Silo, ${s.n} ${massOf(s.kind)}` : 'Silo');
     for (const [kit, icon] of [[trucks, 'truck'], [trailers, 'trailer'], [carts, 'cart']]) add(kit, icon, c => kit.nameOf(c).replace(/^./, s => s.toUpperCase()), WHEELS, icon !== 'trailer');
@@ -223,7 +224,8 @@ export class GameMap {
   }
   /** What has a real size on the ground, in metres. */
   plans(g, x, z, reach) {
-    const { houses, halls, markets, mines, trucks, trailers, carts, belts, silos, bunkers, fields, power } = this.lists, close = (it, more) => Math.abs(it.x - x) < reach + more && Math.abs(it.z - z) < reach + more;
+    const { houses, halls, markets, mines, trucks, trailers, carts, belts, silos, bunkers, fields, power, tower } = this.lists, close = (it, more) => Math.abs(it.x - x) < reach + more && Math.abs(it.z - z) < reach + more;
+    for (const t of tower.list) if (close(t, 20)) { box(g, t.x, t.z, t.turn, -8, 6, 16, 12, '#cdb98a'); box(g, t.x, t.z, t.turn, -4, -4, 8, 8, RED); }
     for (const f of fields.list) if (close(f, 1)) { g.fillStyle = fields.sown(f) ? fields.ripe(f) ? CROPS[f.crop].map : '#9aa84a' : '#8a6040'; g.fillRect(f.x - 0.52, f.z - 0.52, 1.04, 1.04); }
     for (const h of halls.list) if (!h.plan.unit && close(h, 20)) { const { site, L, R, B, F } = h.plan; box(g, h.x, h.z, h.turn, -site.wide / 2, -site.deep / 2, site.wide, site.deep, '#b5a98d'); box(g, h.x, h.z, h.turn, L, B, R - L, F - B, h.plan.name === 'Wood factory' ? '#5a6b3a' : '#97402c'); }
     for (const [type, fill] of [['base', '#a98d62'], ['roof', '#7d4a33']]) { g.fillStyle = fill; for (const p of houses.list) if (p.type === type && close(p, 2)) g.fillRect(p.x - 1.02, p.z - 1.02, 2.04, 2.04); }

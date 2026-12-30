@@ -19,7 +19,7 @@ export const isAcross = load => Math.abs(Math.sin(load[0]?.turn ?? 0)) > 0.7, se
 /** The second pallet on a fork, further ahead, if there is one. */
 export const secondOf = load => load.find((o, i) => i && o.kind === 'pallet' && Math.abs(o.y) < 0.03 && Math.abs(o.z - 1) < 0.2);
 
-export const DRIVE = { trackSpeed: 14, grassSpeed: 9, reverse: 3.6, lock: 0.87, brake: 13, coast: 1.6, wheelbase: 3.8, bedHeight: 0.98, perLitre: 50 };      // perLitre: how many metres a litre of fuel lasts
+export const DRIVE = { trackSpeed: 14, grassSpeed: 9, reverse: 3.6, lock: 0.87, brake: 13, coast: 1.6, wheelbase: 3.8, bedHeight: 0.98 };
 const REAR = -1.75, FRONT = REAR + DRIVE.wheelbase, LONGER = 0.86, BACK = REAR - 0.45;      // LONGER: how much further the bed of the truck goes than the tub of the tipper, so that it is four metres long. BACK: its rear axle
 export const STAKE = 1.78, LAYERS = 6;      // STAKE: how high the stakes of what carries logs are, LAYERS: how many logs lie on each other there
 /** What a tractor works a field with, in work mode, and how fast it and a harvester go then: 12 km/h. */
@@ -469,7 +469,7 @@ export class Truck extends Vehicle {
     else if (gas > 0.05) { if (v < -0.1) { slow(DRIVE.brake); braking = true; } else if (v < top * gas) v = Math.min(top * gas, v + accel * pull * (1.15 - v / top) * dt); else v = Math.max(top * gas, v - 3.5 * dt); }
     else if (gas < -0.05) { if (v > 0.1) { slow(DRIVE.brake); braking = true; } else if (works && v < WORK_SPEED * 0.75 * gas) v = Math.min(WORK_SPEED * 0.75 * gas, v + 3.5 * dt); else v = Math.max(works ? WORK_SPEED * 0.75 * gas : DRIVE.reverse * gas * (1 - 0.4 * Math.abs(this.steer) / DRIVE.lock), v - accel * 0.7 * dt); }
     else slow(DRIVE.coast);
-    this.speed = v = slowed([this, ...train], v); if (this.driver) this.fuel = Math.max(0, this.fuel - Math.abs(v) * dt / DRIVE.perLitre);
+    this.speed = v = slowed([this, ...train], v); if (this.driver) this.fuel = Math.max(0, this.fuel - Math.abs(v) * dt / ENGINES[this.motorKind].metres);
 
     // The rear axle rolls straight ahead and the front wheels pull the nose round.
     this.turnWheels(dt, this.model.base < 0 ? -turn : turn);

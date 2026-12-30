@@ -96,6 +96,18 @@ export class Mines {
   /** The way in: where it is dark, and the place in front of it where a conveyor belt comes out. off: how far to the side of the mine's middle, z: how far in front of it. */
   wayIn(m) { return { ...point(m, DOOR, 0.25), flat: true }; }
   outside(m, z = 1.5, off = DOOR) { const p = point(m, off, z); return [p.x, p.z]; }
+  /** Whether a place is right in front of a finished mine's way in, where pieces may become a heap. */
+  fronts({ x, z }, far = 0.8) { return this.list.some(m => { const [a, b] = this.outside(m, 2.6); return this.done(m) && Math.hypot(a - x, b - z) < far; }); }
+  /** Where a piece that comes off the rock ends up: in front of the way in, outside of the mine's squares, or closer to it if something stands there. loose: what lies around, so that the pieces spread evenly from the middle. */
+  landing(m, loose) {
+    const { gives } = KINDS[m.kind], mid = point(m, DOOR, 2.6), n = loose.filter(o => o.kind === gives && Math.hypot(o.x - mid.x, o.z - mid.z) < 1.6).length, a = n * 2.4 + Math.random() * 0.4, far = Math.min(1.4, 0.13 * Math.sqrt(n + 0.3)), places = [[DOOR, 2.6], [DOOR, 1.9], [DOOR, 1.45]].map(([x, z]) => point(m, x + Math.sin(a) * far * (z > 2 ? 1 : Math.min(1, 0.4 / far)), z + Math.cos(a) * far * (z > 2 ? 1 : Math.min(1, 0.4 / far))));
+    const free = p => !this.list.some(o => o !== m && Math.max(Math.abs(o.x - p.x), Math.abs(o.z - p.z)) < 2.05) && !obstaclesNear(p.x, p.z).some(o => !o.log && !o.pile && !o.heap && !o.belt && !(o.house && o.top < 0.5) && !(o.low > 1.5) && Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.15);
+    return { ...(places.find(free) ?? places[2]), turn: a };
+  }
+  /** The finished mine whose hump or rock hides a small thing on the ground, if any: nobody could pick it up there. */
+  hides({ x, z }) {
+    return this.list.find(m => { const a = x - m.x, b = z - m.z, c = Math.cos(m.turn), s = Math.sin(m.turn), u = a * c - b * s, v = a * s + b * c; return this.done(m) && Math.abs(u) < 1.95 && (v > -1.95 && v < 0.6 || Math.abs(u - DOOR) < 0.6 && v < 0.95 && v > 0 || Math.hypot(u - ROCK.x, v - ROCK.z) < ROCK.r); });
+  }
   /** The rock in front of a finished mine. */
   rockAt(m) { return point(m, ROCK.x, ROCK.z); }
   rockPoints(m) { const p = this.rockAt(m); return [0.15, 0.4, 0.7].map(y => ({ ...p, y })); }

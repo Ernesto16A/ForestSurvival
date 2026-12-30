@@ -2,7 +2,7 @@
 // then the trunk is cut into logs, piece by piece. The stump can be chopped away too, and the old trunks that
 // already lie in the forest are cut into logs in the same way. The world grows the trees, this file remembers which are down.
 import * as THREE from 'three';
-import { cutDown, cutTrunk, obstaclesNear, setFelled, setNotched, setPlaced, treeParts, wearStump } from './world.js';
+import { cutDown, cutTrunk, obstaclesAt, obstaclesNear, setFelled, setNotched, setPlaced, treeParts, wearStump } from './world.js';
 import { notched } from './notch.js';
 
 const CUT = 0.4, NOTCH = 0.62, FALL = 1.7;      // height of the stump and of the axe's cut in metres, seconds until a tree is down
@@ -114,6 +114,12 @@ export class Trees {
     if (!d.left.length) { this.discard(d); this.down.splice(this.down.indexOf(d), 1); }
     this.settle();
     return [{ kind: 'log', ...p, turn: -d.dir }];
+  }
+  /** Takes everything of the forest away around a place at once: trees, stumps and old trunks. */
+  clear(x, z, r) {
+    const all = new Set(); for (let a = -r; a <= r; a += 8) for (let b = -r; b <= r; b += 8) for (const o of obstaclesAt(x + a, z + b)) if ((o.tree || o.stump || o.trunk) && !o.young && Math.hypot(o.x - x, o.z - z) < r) all.add(o);
+    for (const o of all) { if (o.trunk) { this.cut.add(o.trunk); cutTrunk(o.trunk); } else { const id = o.tree ?? o.stump; if (o.tree) { this.heal(id); this.felled.add(id); cutDown(id); } this.blows.delete(id); this.dug.add(id); wearStump(id, 0); } }
+    return all.size;
   }
   fell(o, pos) {
     // Away from the player, to the side if other trees stand in the way.

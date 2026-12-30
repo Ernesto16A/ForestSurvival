@@ -300,10 +300,11 @@ KINDS.wheel = { name: 'wheel', color: '#ffffff', low: 0.15, lying: 0, foot: [0.4
   const round = (r, h, n) => new THREE.CylinderGeometry(r, r, h, n); return joinColored([[round(0.42, 0.28, 14), '#25211f'], [round(0.2, 0.3, 8), '#d8c9a4'], [block(0, 0, 0, 0.26, 0.31, 0.07), '#23292c']]);
 })() };
 /** The sizes of engines. from: what one is made of. fast, strong: its top speed and how quickly it gets there, next to the small one. tow: how much of that is left for each trailer it pulls. paint: the color of its top. */
+/** metres: how far one gets with a litre of fuel. */
 export const ENGINES = {
-  engine: { word: 'small', from: { iron: 4 }, fast: 1, strong: 1, tow: 0.75, paint: '#3f9b4b' },
-  engine2: { word: 'medium', from: { steel: 4, copper: 2 }, fast: 1.2, strong: 1.4, tow: 0.85, paint: '#e07b22' },
-  engine3: { word: 'large', from: { steel: 4, brass: 3, circuit: 1 }, fast: 1.4, strong: 1.8, tow: 0.95, paint: '#c0342b' },
+  engine: { word: 'small', from: { iron: 4 }, fast: 1, strong: 1, tow: 0.75, metres: 50, paint: '#3f9b4b' },
+  engine2: { word: 'medium', from: { steel: 4, copper: 2 }, fast: 1.2, strong: 1.4, tow: 0.85, metres: 40, paint: '#e07b22' },
+  engine3: { word: 'large', from: { steel: 4, brass: 3, circuit: 1 }, fast: 1.4, strong: 1.8, tow: 0.95, metres: 30, paint: '#c0342b' },
 };
 export const isEngine = kind => kind in ENGINES;
 /** What a turbo does to the engine it is on: from: what one is made of, fast, strong: times what the engine has. A trailer takes only half as much of its speed then. */
@@ -563,7 +564,7 @@ export class Items {
     this.thick = !!saved?.tiles && !saved.thin;      // from the hour when logs were half a metre thick
     this.crooked = !!saved && !saved.beams;      // from when beams were a bit longer and lay anyhow
     this.small = !!saved && !saved.tiles;      // from before everything was as big as the grid, see pallets.js
-    this.taken = new Set(saved?.taken); this.loose = []; this.sinking = new Map(); this.lost = [];
+    this.taken = new Set(saved?.taken); this.loose = []; this.sinking = new Map(); this.flying = new Map(); this.lost = [];
     // Logs saved inside one another, from before they were solid, are laid out as a pile.
     for (const it of [...(saved?.loose ?? [])].sort((a, b) => a.y - b.y)) this.loose.push(!this.small && KINDS[it.kind].heavy && this.rest(it.kind, it.x, it.z, it.turn, this.long) > it.y + 0.02 ? { ...it, ...this.pile(it.kind, it.x, it.z, it.turn, this.long) } : it);
     // What was taken off a vehicle or table without a free hand used to land at 0, 0, far from everything. It is brought back, see loadVehicles.
@@ -708,6 +709,11 @@ export class Items {
   /** Puts loose things into the world. */
   put(...things) { for (const t of things) { const it = { turn: 0, ...t }; it.y ??= Math.max(0, groundAt(it.x, it.z)); if (long(it.kind)) it.y = this.rest(it.kind, it.x, it.z, it.turn, this.long, it.y); else if (broad(it.kind)) it.y = this.level(it, it.y); this.loose.push(it); } this.stale = true; this.settle(); }
 
+  /** Lets a small thing jump from a place, { x, y, z }, to where it is to lie. */
+  toss(thing, from) {
+    this.put(thing); const it = this.loose.at(-1), to = { x: it.x, y: it.y, z: it.z }; Object.assign(it, { x: from.x, y: from.y, z: from.z }); this.flying.set(it, { from, to, t: 0 }); this.sinking.set(it, to.y);
+  }
+
   take() {
     const it = this.target; if (!it || !this.room(it.kind)) return null;
     this.forget(it); this.give(it.kind, it.x, it.z, it.wear); this.falling = null;
@@ -822,7 +828,12 @@ export class Items {
     const cx = Math.floor(pos.x / SQUARE), cz = Math.floor(pos.z / SQUARE);
     if (cx !== this.cx || cz !== this.cz) { this.cx = cx; this.cz = cz; this.stale = true; }
     if (this.falling) { this.falling.t += dt / 0.28; if (this.falling.t >= 1) this.falling = null; this.stale = true; }
-    for (const [it, y] of this.sinking) { it.y = Math.max(y, it.y - dt * 2.4); if (it.y <= y) this.sinking.delete(it); this.stale = true; }
+    for (const [it, f] of this.flying) {
+      if (!this.sinking.has(it)) { this.flying.delete(it); continue; }      // picked up on the way
+      const k = f.t = Math.min(1, f.t + dt / 0.55), { from, to } = f; it.x = from.x + (to.x - from.x) * k; it.z = from.z + (to.z - from.z) * k; it.y = from.y + (to.y - from.y) * k + Math.sin(k * Math.PI) * 0.6;
+      if (k >= 1) { Object.assign(it, to); this.flying.delete(it); } this.stale = true;
+    }
+    for (const [it, y] of this.sinking) { if (this.flying.has(it)) continue; it.y = Math.max(y, it.y - dt * 2.4); if (it.y <= y) this.sinking.delete(it); this.stale = true; }
     const moved = this.stale; if (moved) this.refresh();
     // The grass is lower around the closest ones, so that they can be seen.
     if (moved || Math.hypot(pos.x - this.atX, pos.z - this.atZ) > 0.5) { this.atX = pos.x; this.atZ = pos.z; this.close = this.near.map(it => [Math.hypot(it.x - pos.x, it.z - pos.z), it]).filter(c => c[0] < 30).sort((a, b) => a[0] - b[0]).slice(0, 16).map(c => c[1]); }
@@ -849,7 +860,7 @@ export class Items {
     }
     for (const k in this.pools) { const p = this.pools[k]; p.count = n[k] ?? 0; p.visible = !!p.count; p.instanceMatrix.needsUpdate = p.instanceColor.needsUpdate = true; }
   }
-  save() { return { tiles: true, thin: true, beams: true, taken: [...this.taken], loose: this.loose.map(it => this.sinking.has(it) ? { ...it, y: this.sinking.get(it) } : it), held: this.held, ...(this.more && { more: this.more }), wear: this.wear, belt: this.belt }; }
+  save() { return { tiles: true, thin: true, beams: true, taken: [...this.taken], loose: this.loose.map(it => this.flying.has(it) ? { ...it, ...this.flying.get(it).to } : this.sinking.has(it) ? { ...it, y: this.sinking.get(it) } : it), held: this.held, ...(this.more && { more: this.more }), wear: this.wear, belt: this.belt }; }
 }
 
 /** A single one, to put in a hand. */

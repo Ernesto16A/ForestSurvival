@@ -26,7 +26,7 @@ export class Builder {
    *  floor: it brings its own foundations, so the ground under it may have some already.
    *  onMenu(open): called when the menu opens and closes. */
   constructor(scene, plans, onMenu) {
-    this.onMenu = onMenu; this.seated = null;      // seated(back): set while the player sits at a desk. There a menu doesn't close after a choice or on the way back, and this opens the next one
+    this.onMenu = onMenu; this.up = null; this.seated = null;      // seated(back): set while the player sits at a desk. There a menu doesn't close after a choice or on the way back, and this opens the next one. up(): opens the menu that this one came from, for the way back
     this.scene = scene; this.keep = null; this.plans = plans; this.mode = null; this.chosen = 0; this.plan = null; this.ghost = null; this.grid = gridLines(); this.quarters = 0; this.at = new THREE.Vector3(); this.problem = null;
     // The buttons below the rows. On the way there the cursor slides over other rows, so what counts is the last one it rested on.
     this.over = -1; this.since = 0; this.rested = -1; this.shownAt = 0; const keys = $('plans-keys');
@@ -36,13 +36,13 @@ export class Builder {
   /** Keeps in mind which row the cursor was on, if it was more than passing by. */
   leaveRow() { if (this.over >= 0 && performance.now() - this.since > REST) this.rested = this.over; this.over = -1; }
   /** At a desk one menu follows the other under the cursor: the second half of a double click isn't meant for the new one. */
-  tooSoon() { return !!this.seated && performance.now() - this.shownAt < 250; }
+  tooSoon() { return !!(this.seated || this.up) && performance.now() - this.shownAt < 250; }
   open() { this.list('Build', this.plans, i => this.start(this.plans[i])); }
   /** go: for a choice that leads somewhere else. */
   start(plan) { if (plan.go) return plan.go(); this.mode = 'place'; this.plan = plan; this.ghost = plan.ghost(); this.quarters = 0; this.scene.add(this.ghost.object, this.grid.mesh); }
   /** Opens a menu. options: [{ name, needs, off, stay }], off when it can't be chosen now, stay when the menu is opened anew by what it does. pick(i) is called with the choice. */
   list(title, options, pick) {
-    if (this.mode !== 'menu') this.close(); const already = this.mode === 'menu'; this.mode = 'menu'; this.options = options; this.pick = pick; $('plans-title').textContent = title;
+    this.up = null; if (!this.seated) $('plans-esc').textContent = 'Close'; if (this.mode !== 'menu') this.close(); const already = this.mode === 'menu'; this.mode = 'menu'; this.options = options; this.pick = pick; $('plans-title').textContent = title;
     this.rows = options.map((p, i) => {
       const row = document.createElement('button'), key = document.createElement('b'), name = document.createElement('span'), needs = document.createElement('small');
       row.type = 'button'; row.tabIndex = -1; key.textContent = i === 9 ? 0 : i + 1; name.textContent = p.name; needs.textContent = p.needs; row.append(key, name, needs); row.classList.toggle('lacking', !!p.off);
@@ -53,6 +53,8 @@ export class Builder {
     $('plans-list').replaceChildren(...this.rows); this.over = -1; this.mark(0); this.shownAt = performance.now(); $('plans').classList.toggle('long', options.length > 6 || !!this.seated);      // at a desk all menus have the same size, so that nothing moves under the cursor
     $('plans').classList.remove('off'); if (!already) this.onMenu(true);
   }
+  /** The way back from the menu that was just opened: up() opens the one before it. */
+  below(up) { this.up = up; $('plans-esc').textContent = 'Back'; }
   /** hover: the cursor does it, and not the wheel or the game. */
   mark(i, hover = false) { this.chosen = (i + this.rows.length) % this.rows.length; if (!hover) this.rested = this.chosen; this.rows.forEach((r, k) => r.classList.toggle('on', k === this.chosen)); }
   choose(i) {
@@ -61,9 +63,9 @@ export class Builder {
     if (!option.stay && !this.seated) this.close(); const { options } = this; pick(i); if (this.seated && !option.stay && this.options === options) this.seated(false);
   }
   /** Closes the menu. After a question it goes back to placing. */
-  back() { if (this.seated) return this.seated(true); const { asked } = this; this.close(); if (asked) { this.start(asked.plan); this.quarters = asked.quarters; } }
+  back() { if (this.seated) return this.seated(true); if (this.up) return this.up(); const { asked } = this; this.close(); if (asked) { this.start(asked.plan); this.quarters = asked.quarters; } }
   close() {
-    const menu = this.mode === 'menu'; this.mode = this.asked = null; $('plans').classList.add('off'); if (menu) this.onMenu(false);
+    const menu = this.mode === 'menu'; this.mode = this.asked = this.up = null; $('plans').classList.add('off'); if (menu) this.onMenu(false);
     if (this.ghost) { this.scene.remove(this.ghost.object, this.grid.mesh); this.ghost = null; }
   }
   /** Turns what is being placed, a quarter at a time. */
