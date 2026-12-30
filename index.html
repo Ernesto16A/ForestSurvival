@@ -66,7 +66,8 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 #open{position:fixed;right:16px;top:16px;padding:0 18px;min-height:44px}
 #eyes{position:fixed;right:124px;top:16px;padding:0 18px;min-height:44px}
 #jump{position:fixed;right:24px;bottom:32px;width:84px;height:84px;border-radius:50%;user-select:none;-webkit-user-select:none}
-#hitch{bottom:100px}#build{position:fixed;right:24px;bottom:168px;min-height:56px;padding:0 20px;user-select:none;-webkit-user-select:none}#use{bottom:32px}
+#duck{position:fixed;right:42px;bottom:121px;width:48px;min-height:48px;padding:0;display:grid;place-items:center;border-radius:50%;user-select:none;-webkit-user-select:none}#duck[hidden]{display:none}#duck svg{width:28px;height:28px;fill:#fff6e2}#duck[aria-pressed=true] svg{transform:rotate(180deg)}
+#hitch{bottom:100px}#build{position:fixed;right:24px;bottom:176px;min-height:56px;padding:0 20px;user-select:none;-webkit-user-select:none}#use{bottom:32px}
 #pipes{position:fixed;right:24px;bottom:236px;display:flex;gap:8px}#pipes[hidden]{display:none}#pipes button{min-height:56px;padding:0 16px;user-select:none;-webkit-user-select:none}#pipes [aria-pressed=true]{background:#f6e7c4;color:#2b2114}
 #use,#hitch{position:fixed;right:124px;min-height:56px;padding:0 20px;user-select:none;-webkit-user-select:none}
 #way{position:fixed;left:50%;top:16px;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none;font:700 20px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#way svg{width:18px;height:18px;fill:#b23a22}
@@ -100,6 +101,11 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 #laptop [hidden]{display:none}#laptop .desk{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;padding:16px}#laptop .time{font:700 clamp(56px,14vmin,110px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#laptop .desk p{margin:12px 0 0;min-height:3em;color:#fff6e2;max-width:26em}#laptop .programs{display:flex;flex-wrap:wrap;justify-content:center;gap:16px;margin-top:clamp(10px,3vh,28px)}#laptop .programs button{display:grid;justify-items:center;gap:6px;min-width:150px;padding:14px 16px;background:#1f2a35;font-size:22px}#laptop .programs button:hover{background:#b23a22}#laptop .programs svg{width:44px;height:44px;fill:#f0c46a}#laptop .programs small{font:500 16px/1.1 Barlow,sans-serif;color:#d9ecf1}#laptop .programs .key{opacity:.65;margin-right:8px}
 #laptop .bar .back{min-height:44px;padding:0 16px;font-size:19px;background:#5b6b78}@media(hover:hover){#laptop .bar .back{display:none}}@media(hover:none) and (pointer:coarse){#laptop .programs .key{display:none}}
 #laptop .run{flex:1;min-height:0;display:flex}
+#crew{display:none}#laptop #crew{display:flex;flex:1;min-width:0;min-height:0;color:#2b2114;background:#f6e7c4}#crew .chart{position:relative;flex:1;min-width:0;min-height:0;overflow:hidden}#crew canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}#crew canvas:active{cursor:grabbing}
+#crew .tools{position:absolute;right:8px;top:8px;display:flex;gap:6px}#crew .tools button{min-height:44px;min-width:44px;padding:0 12px;font-size:19px;background:#2b2114}#crew .tools .in,#crew .tools .out{padding:0;font-size:26px}#crew .scale{position:absolute;left:8px;bottom:8px;padding:6px 10px;background:#f6e7c4;border-radius:4px;pointer-events:none;font:700 16px/1 "Barlow Condensed",sans-serif}#crew .scale i{display:block;height:4px;margin-bottom:5px;background:#2b2114}
+#crew .names{flex:none;width:clamp(180px,28%,250px);box-sizing:border-box;padding:8px;overflow-y:auto;display:flex;flex-direction:column;gap:6px}#crew .names button{flex:none;min-height:48px;padding:7px 10px;text-align:left;background:#ead7a9;color:#2b2114}#crew .names button.on{background:#2b2114;color:#f6e7c4}@media(hover:hover){#crew .names button:hover{background:#2b2114;color:#f6e7c4}#laptop:has(#crew) .bar .back{display:block}}#crew .names b{display:block;font-size:20px}#crew .names small{display:block;margin-top:3px;font:500 15px/1.2 Barlow,sans-serif}
+@media(max-height:520px) and (min-width:601px){#laptop .programs{flex-wrap:nowrap;gap:10px}#laptop .programs button{min-width:0;padding:12px 10px;font-size:20px}}
+@media(max-width:600px){#laptop .programs{display:grid;grid-template-columns:1fr 1fr;gap:10px}#laptop .programs button{min-width:0;padding:12px 8px}#laptop .desk{padding:12px}#laptop #crew{flex-direction:column}#crew .names{width:auto;max-height:36%}}
 #laptop .deck{width:min(1010px,99vw,132vh);height:clamp(16px,3vh,26px);background:linear-gradient(#c3cad0,#8f99a3);border-radius:0 0 16px 16px}
 @media(max-width:600px){#laptop .lid{aspect-ratio:auto;height:min(78dvh,680px)}}@media(max-height:520px){#laptop .lid{aspect-ratio:auto;width:min(94vw,900px);height:86vh}#laptop .desk .time{font-size:40px}#laptop .desk p{min-height:0}}
 #map{position:fixed;inset:0;z-index:6;background:#c4be78}#map canvas{cursor:grab}#map canvas:active{cursor:grabbing}
@@ -156,7 +162,7 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
     <label for="invert">Invert up and down<input type="checkbox" id="invert"></label></div>
     <dl class="keys">
       <div><dt>W A S D</dt><dd>Walk, drive</dd></div>
-      <div><dt>Shift</dt><dd>Run</dd></div>
+      <div><dt>Shift, C</dt><dd>Run, crouch</dd></div>
       <div><dt>Space</dt><dd>Jump, brake, tip a load, work the fork, open a silo at its lever</dd></div>
       <div><dt>Mouse</dt><dd>Look, scroll to zoom</dd></div>
       <div><dt>E</dt><dd>Use, pick up, take off</dd></div>
@@ -213,6 +219,7 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
   <div class="lid"><div class="view"><div class="bar"><button class="back" type="button" hidden>Back</button><span class="day"></span><span class="money"></span><button class="close" type="button">Close</button></div><div class="desk"><div class="time"></div><div class="programs"></div><p class="note" role="status"></p></div><div class="run" hidden></div></div></div>
   <div class="deck" aria-hidden="true"></div>
 </section>
+<section id="crew" aria-label="Map of the workers"><div class="chart"><canvas></canvas><div class="tools"><button class="in" type="button" aria-label="Zoom in">+</button><button class="out" type="button" aria-label="Zoom out">&minus;</button><button class="all" type="button">Show all</button></div><div class="scale" aria-hidden="true"><i></i><span></span></div></div><div class="names"></div></section>
 <section id="map" class="off" role="dialog" aria-label="Map">
   <canvas></canvas>
   <h2>Map</h2>
@@ -235,6 +242,7 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 <button id="open" hidden>Menu</button>
 <button id="eyes" hidden>View</button>
 <div id="stick" hidden><i></i></div>
+<button id="duck" aria-label="Crouch" aria-pressed="false" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 5.500l6 5.500 6-5.500M6 13l6 5.500 6-5.500" fill="none" stroke="#fff6e2" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <button id="jump" hidden>Jump</button>
 <script type="module" src="js/main.js" onerror="document.getElementById('play').textContent='Could not load, please refresh'"></script>
 </body>

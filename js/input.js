@@ -30,6 +30,8 @@ export function createInput(canvas) {
   input.takeBuild = () => { const b = input.build; input.build = false; return b; };
   /** Mouse clicks and number keys, which only matter while building. click: 1 left, 2 right. */
   input.takeChoice = () => { const c = { click: input.click, digit: input.digit, remove: input.remove }; input.click = input.digit = 0; input.remove = false; return c; };
+  /** C, or its button on a phone: down on the knees, or up again. */
+  input.takeDuck = () => { const d = input.duck; input.duck = false; return d; };
   input.takeView = () => { const v = input.view; input.view = false; return v; };
   input.braking = () => keys.has('Space');
   input.takeJump = () => { const j = input.jump; input.jump = false; return j; };
@@ -113,13 +115,14 @@ export function createInput(canvas) {
 
   /** Let go of the mouse and forget anything held down, for when a menu opens. */
   input.release = () => {
-    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.phone = input.remove = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
+    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.phone = input.remove = input.duck = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
     walk = look = null; input.stick = { x: 0, y: 0 }; stick.hidden = true;
     if (document.pointerLockElement) document.exitPointerLock();
   };
 
   addEventListener('keydown', e => {
     if (!input.active || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyC' && !e.repeat) input.duck = true;
     if (/^(Key[WASD]|Arrow|Space|Shift)/.test(e.code)) e.preventDefault();
     if (!e.repeat && e.code !== 'Escape' && e.code !== 'KeyP') retry();
     if (e.code === 'Space' && !e.repeat) input.jump = true;
@@ -205,6 +208,7 @@ export function createInput(canvas) {
   $('eyes').addEventListener('pointerdown', e => { e.preventDefault(); input.view = true; });
   for (const [id, key] of [['crop', 'grain'], ['seed', 'grist']]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); input.pipes.push(key); });
   $('bag').addEventListener('pointerdown', e => { e.preventDefault(); input.pack = true; });
+  $('duck').addEventListener('pointerdown', e => { e.preventDefault(); input.duck = true; });
   $('call').addEventListener('pointerdown', e => { e.preventDefault(); input.phone = true; });
   $('build').addEventListener('pointerdown', e => { e.preventDefault(); input.build = true; });
   return input;

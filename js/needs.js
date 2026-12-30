@@ -23,6 +23,8 @@ export class Needs {
   /** A drink from the well, or a whole bottle, which fills up completely. */
   drink(much = 2) { this.water = Math.min(FULL, this.water + much); }
   eat(food, water = 0) { this.food = Math.min(FULL, this.food + food); this.water = Math.min(FULL, this.water + water); }
+  /** Medicine: half of the whole bar. */
+  heal(much = FULL / 2) { this.health = Math.min(FULL, this.health + much); }
   /** After passing out: half of everything. */
   revive() { this.health = this.water = this.food = FULL / 2; this.cause = null; }
 

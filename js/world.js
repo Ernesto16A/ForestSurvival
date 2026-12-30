@@ -593,6 +593,10 @@ let onGrove = () => {}; export const watchGroves = f => { onGrove = f; };
 function regrove(id) { if (id === undefined) groves.clear(); else groves.delete(squareOf(id).join()); onGrove(id === undefined ? null : squareOf(id)); }
 export const bushesOf = (cx, cz) => chunkAt(cx, cz).bushes;
 export const itemsOf = (cx, cz) => chunkAt(cx, cz).items;
+/** The old fallen trunks of a square whose first piece is still there: { id of that piece, x, z: near its end, r, way: along the trunk }. */
+export function trunksOf(cx, cz) {
+  const out = new Map(); for (const o of chunkAt(cx, cz).obstacles) if (o.trunk?.endsWith(',0') && !out.has(o.trunk)) out.set(o.trunk, { id: o.trunk, x: o.x, z: o.z, r: o.r, way: o.way }); return [...out.values()];
+}
 
 /** Round things near a point that can't be walked or driven through: {x, z, r, top}. */
 let nearKey = '', nearList = []; const placed = {};

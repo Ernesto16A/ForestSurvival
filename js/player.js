@@ -4,7 +4,7 @@ import { OPEN_LAPTOP, drawnBow, nock, inBarrel, baseOf, handItem, isBoth, isPart
 import { TALL, aloft, bedUnder, groundAt, houseCollide, obstaclesNear, solids } from './world.js';
 import { rampUnder } from './ramps.js';
 
-export const MOVE = { walk: 2.8, run: 6.4, accel: 11, airAccel: 3, jump: 5.4, gravity: 15, radius: 0.32 };
+export const MOVE = { walk: 2.8, run: 6.4, sneak: 1.5, accel: 11, airAccel: 3, jump: 5.4, gravity: 15, radius: 0.32 };
 
 const paint = c => new THREE.MeshLambertMaterial({ color: c });
 const C = { jacket: paint('#b8391f'), trouser: paint('#3b4650'), boot: paint('#3a261a'), skin: paint('#c98a62'), hair: paint('#2e1d14'),
@@ -140,7 +140,8 @@ export class Player {
   constructor(x, z, look) {
     this.body = buildBody(); if (look) dress(this.body, look); this.object = this.body.root;
     this.pos = new THREE.Vector3(x, groundAt(x, z), z); this.vel = new THREE.Vector3();
-    this.facing = Math.PI; this.grounded = true; this.phase = 0; this.air = 0; this.land = 0; this.time = 0;
+    this.facing = Math.PI; this.grounded = true; this.phase = 0; this.air = 0; this.land = 0; this.time = 0; this.sneaks = false; this.low = 0;      // sneaks: whether it crouches. low: how far down it is, from 0 to 1
+   
     this.hasPack = false; this.showPack(false); this.hands = {};
   }
   get speed() { return Math.hypot(this.vel.x, this.vel.z); }
@@ -149,7 +150,7 @@ export class Player {
   /** wish: direction on the ground, length 0 to 1, already relative to the camera.
    *  look: in first person, the direction the player looks, which the body then keeps to. */
   update(dt, wish, run, jump, look) {
-    const { pos, vel } = this, top = this.heavy ? MOVE.walk * 0.62 : this.tension ? MOVE.walk * 0.7 : run ? MOVE.run : MOVE.walk;      // slow with a log
+    const { pos, vel } = this, top = this.heavy ? MOVE.walk * 0.62 : this.sneaks ? MOVE.sneak : this.tension ? MOVE.walk * 0.7 : run ? MOVE.run : MOVE.walk;      // slow with a log
     const k = 1 - Math.exp(-(this.grounded ? MOVE.accel : MOVE.airAccel) * dt);
     vel.x += (wish.x * top - vel.x) * k; vel.z += (wish.z * top - vel.z) * k;
     if (jump && this.grounded && !this.heavy) { vel.y = MOVE.jump; this.grounded = false; this.climb = this.upTo(wish); if (this.climb) vel.y = this.climb.speed; }
@@ -284,7 +285,7 @@ export class Player {
       const n = held[h] === 'plank' ? held.n ?? 1 : 1; if ((this.hands[h]?.kind ?? null) === held[h] && (!held[h] || this.hands[h].n === n)) continue;
       this.hands[h]?.mesh.removeFromParent(); this.hands[h] = null;
       if (!held[h]) continue;
-      const mesh = n > 1 ? pileOf(n) : handItem(held[h]); mesh.position.set(0, held[h] === 'stone' || held[h].endsWith('ore') || held[h] === 'coal' || held[h] === 'sand' || held[h] === 'wool' ? -0.31 : held[h] === 'meat' || held[h] === 'egg' || held[h] === 'feather' || held[h] === 'potato' || held[h] === 'berries' || held[h] === 'baked' || held[h] === 'friedegg' || held[h] === 'cooked' || held[h] === 'iron' || held[h] === 'copper' || held[h] === 'zinc' || held[h] === 'brass' || held[h] === 'wire' || held[h] === 'cable' || held[h] === 'circuit' || held[h] === 'screen' || held[h] === 'laptop' || held[h].endsWith('phone') || held[h] === 'turbo' || held[h] === 'hose' || held[h] === 'steel' || held[h].endsWith('bottle') || baseOf(held[h]).endsWith('mag') ? -0.3 : -0.265, 0.03);
+      const mesh = n > 1 ? pileOf(n) : handItem(held[h]); mesh.position.set(0, held[h] === 'stone' || held[h].endsWith('ore') || held[h] === 'coal' || held[h] === 'sand' || held[h] === 'wool' ? -0.31 : held[h] === 'meat' || held[h] === 'egg' || held[h] === 'feather' || held[h] === 'mushroom' || held[h] === 'medicine' || held[h] === 'potato' || held[h] === 'berries' || held[h] === 'baked' || held[h] === 'friedegg' || held[h] === 'cooked' || held[h] === 'iron' || held[h] === 'copper' || held[h] === 'zinc' || held[h] === 'brass' || held[h] === 'wire' || held[h] === 'cable' || held[h] === 'circuit' || held[h] === 'screen' || held[h] === 'laptop' || held[h].endsWith('phone') || held[h] === 'turbo' || held[h] === 'hose' || held[h] === 'steel' || held[h].endsWith('bottle') || baseOf(held[h]).endsWith('mag') ? -0.3 : -0.265, 0.03);
       if (held[h] === 'log') { mesh.rotation.set(0, 0, Math.PI / 2); mesh.position.set(0, 0.2, 0.4); this.body.chest.add(mesh); } else if (held[h] === 'plank') { mesh.rotation.set(-Math.PI / 2 + 0.12, 0, Math.PI / 2, 'YXZ'); mesh.position.set(0, 0.15, 0.4); this.body.chest.add(mesh); } else if (held[h].endsWith('side')) { mesh.rotation.set(0, 0, Math.PI / 2); mesh.position.set(-0.34, 0.02, 0.3); this.body.chest.add(mesh); } else if (isPart(held[h])) {      // a long panel is carried along the side, pointing ahead
          const [x, y, z] = CARRIED[baseOf(held[h])]; if (held[h].endsWith('end')) mesh.rotation.set(Math.PI / 2 - 0.2, Math.PI / 2, 0); else mesh.rotation.set(0.12, ['beam', 'panel', 'tank', 'pallet'].includes(baseOf(held[h])) ? Math.PI / 2 : 0, 0); mesh.position.set(x, y, z); this.body.chest.add(mesh); } else this.body.limbs[h].fore.add(mesh); this.hands[h] = { kind: held[h], n, mesh, raise: 0 };
     }
@@ -337,14 +338,14 @@ export class Player {
   /** Stand up again at a point on the ground. */
   stand(x, z, facing) {
     for (const l of Object.values(this.body.limbs)) l.leg.rotation.z = 0;
-    this.showPack(this.hasPack); this.pos.set(x, groundAt(x, z), z); this.vel.set(0, 0, 0); this.facing = facing; this.grounded = true;
+    this.sneaks = false; this.low = 0; this.showPack(this.hasPack); this.pos.set(x, groundAt(x, z), z); this.vel.set(0, 0, 0); this.facing = facing; this.grounded = true;
     this.air = this.land = 0; this.animate(0);
   }
 
   animate(dt) {
     const b = this.body, v = this.speed, go = Math.min(1, v / MOVE.walk);
     const fast = Math.min(1, Math.max(0, (v - MOVE.walk) / (MOVE.run - MOVE.walk)));
-    this.time += dt; this.pouring = Math.min(1, (this.pouring ?? 1) + dt / 0.55); this.air = ease(this.air, this.grounded ? 0 : 1, 12, dt); this.land = ease(this.land, 0, 9, dt);
+    this.time += dt; this.pouring = Math.min(1, (this.pouring ?? 1) + dt / 0.55); this.air = ease(this.air, this.grounded ? 0 : 1, 12, dt); this.land = ease(this.land, 0, 9, dt); this.low = this.crank ? 0 : ease(this.low, this.sneaks ? 1 : 0, 10, dt); const { low } = this, head = this.headless;
     // Quick steps: about four and a half a second at full speed.
     if (this.grounded) this.phase += (this.back ? -1 : 1) * v / (1.65 + fast * 1.2) * Math.PI * 2 * dt;
     const p = this.phase, turn = p / (Math.PI * 2), swing = go * 0.52, onFoot = 1 - this.air, breath = Math.sin(this.time * 1.7);
@@ -353,9 +354,9 @@ export class Player {
     for (const l of Object.values(b.limbs)) {
       const a = Math.sin(p) * l.s, lift = Math.max(0, Math.cos(p) * l.s), crouch = this.land * 0.55;
       const t = turn + (l.s > 0 ? 0.55 : 0.05), pump = Math.cos((t - 0.8) * Math.PI * 2);   // arm back while its own knee is up
-      l.leg.rotation.x = mix(-a * swing, -RUN.thigh(t), run) * onFoot - this.air * (l.s > 0 ? 0.75 : 0.1) - crouch;
-      l.shin.rotation.x = mix(lift * go * 0.7 + go * 0.08, RUN.knee(t), run) * onFoot + this.air * (l.s > 0 ? 1.1 : 0.55) + crouch * 1.9;
-      l.foot.rotation.x = mix(0, RUN.foot(t), run) * onFoot + this.air * 0.35;
+      l.leg.rotation.x = mix(-a * swing, -RUN.thigh(t), run) * onFoot - this.air * (l.s > 0 ? 0.75 : 0.1) - crouch - low * 1.15;
+      l.shin.rotation.x = mix(lift * go * 0.7 + go * 0.08, RUN.knee(t), run) * onFoot + this.air * (l.s > 0 ? 1.1 : 0.55) + crouch * 1.9 + low * 1.75;
+      l.foot.rotation.x = mix(0, RUN.foot(t), run) * onFoot + this.air * 0.35 - low * 0.6;
       l.arm.rotation.x = mix(a * swing * 0.85, 0.12 + pump * 0.85, run) * onFoot - this.air * 0.35 + breath * 0.02;
       l.arm.rotation.y = -l.s * 0.3 * run * onFoot;                 // elbows out, hands in
       l.arm.rotation.z = l.s * (0.12 + this.air * 0.55 + run * 0.06);
@@ -366,7 +367,7 @@ export class Player {
       const h = this.hands[name], up = this.headless ? 1 : 0, r = h ? h.raise = ease(h.raise, 1, 10, dt) : 0;
       l.arm.position.y = 0.45 + 0.09 * r * up; l.arm.position.z = 0.13 * r * up;
       if (!h) continue;
-      h.mesh.visible = true; if (KINDS[h.kind]?.gun) { h.mesh.rotation.x = up ? 3.27 : 3.35; h.mesh.scale.setScalar(up ? 0.72 : 1); } else if (isTool(h.kind)) { const spade = baseOf(h.kind) === 'shovel'; h.mesh.rotation.x = spade ? up ? 2.1 : 1.9 : up ? 1.75 : 1.15; h.mesh.scale.setScalar(up ? spade ? 0.62 : 0.8 : 1); } else if (h.kind === 'sapling' || h.kind === 'berry' || h.kind === 'arrow' || h.kind === 'wheat' || h.kind === 'corn' || h.kind === 'carrot') { h.mesh.rotation.x = up ? 1.75 : 1.5; h.mesh.scale.setScalar(up ? 0.55 : 1); } else if (h.kind === 'bottle' || h.kind === 'waterbottle') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.75 : 1); } else if (h.kind === 'bucket' || h.kind === 'waterbucket') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.62 : 0.9); } else if (h.kind === 'can' || h.kind === 'canister') { h.mesh.rotation.x = (up ? 1.7 : 1.5) + Math.sin(Math.min(1, this.pouring) * Math.PI) * 0.75; h.mesh.scale.setScalar(up ? 0.6 : 0.85); } else if (h.kind === 'seeds' || h.kind === 'cornseed' || h.kind === 'potato' || h.kind === 'berries' || h.kind === 'baked') h.mesh.scale.setScalar(up ? 0.6 : 0.85);
+      h.mesh.visible = true; if (KINDS[h.kind]?.gun) { h.mesh.rotation.x = up ? 3.27 : 3.35; h.mesh.scale.setScalar(up ? 0.72 : 1); } else if (isTool(h.kind)) { const spade = baseOf(h.kind) === 'shovel'; h.mesh.rotation.x = spade ? up ? 2.1 : 1.9 : up ? 1.75 : 1.15; h.mesh.scale.setScalar(up ? spade ? 0.62 : 0.8 : 1); } else if (h.kind === 'sapling' || h.kind === 'berry' || h.kind === 'arrow' || h.kind === 'wheat' || h.kind === 'corn' || h.kind === 'carrot') { h.mesh.rotation.x = up ? 1.75 : 1.5; h.mesh.scale.setScalar(up ? 0.55 : 1); } else if (h.kind === 'bottle' || h.kind === 'waterbottle' || h.kind === 'medicine' || h.kind === 'mushroom') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.75 : 1); } else if (h.kind === 'bucket' || h.kind === 'waterbucket') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.62 : 0.9); } else if (h.kind === 'can' || h.kind === 'canister') { h.mesh.rotation.x = (up ? 1.7 : 1.5) + Math.sin(Math.min(1, this.pouring) * Math.PI) * 0.75; h.mesh.scale.setScalar(up ? 0.6 : 0.85); } else if (h.kind === 'seeds' || h.kind === 'cornseed' || h.kind === 'potato' || h.kind === 'berries' || h.kind === 'baked') h.mesh.scale.setScalar(up ? 0.6 : 0.85);
       l.arm.rotation.x = mix(l.arm.rotation.x, (up ? -1.2 : -0.45) + Math.sin(p) * l.s * 0.07 * go, r); l.arm.rotation.y *= 1 - r; l.arm.rotation.z = mix(l.arm.rotation.z, l.s * 0.05, r);
       l.fore.rotation.x = mix(l.fore.rotation.x, up ? -0.5 : -1.05, r);
     }
@@ -395,9 +396,9 @@ export class Player {
       if (u >= 1) this.swinging = 0;
     }
     const walkY = 0.88 - 0.83 * (1 - Math.cos(swing * Math.sin(p))) * 0.7;
-    b.hips.position.y = mix(0.88, mix(walkY, runHeight(turn + 0.05), run), onFoot) - this.land * 0.16;
+    b.hips.position.y = mix(0.88, mix(walkY, runHeight(turn + 0.05), run), onFoot) - this.land * 0.16 - low * 0.34;
     b.hips.rotation.y = Math.sin(p) * mix(0.1, -0.16, run) * go; b.chest.rotation.y = -Math.sin(p) * mix(0.2, -0.34, run) * go;
-    b.chest.rotation.x = 0.03 + go * 0.05 + run * 0.2 + this.land * 0.25 + breath * 0.008;
+    b.chest.rotation.x = 0.03 + go * 0.05 + run * 0.2 + this.land * 0.25 + breath * 0.008 + low * (head ? 0.1 : 0.42);
     b.chest.rotation.y += twist * -0.4; if (this.heavy) b.chest.rotation.x -= 0.1;
     b.chest.rotation.z = ease(b.chest.rotation.z, -Math.max(-1, Math.min(1, this.turn || 0)) * 0.12 * go, 8, dt);
     b.head.rotation.x = -b.chest.rotation.x * 0.7; b.head.rotation.y = -(b.hips.rotation.y + b.chest.rotation.y) * 0.9 + Math.sin(this.time * 0.43) * 0.22 * (1 - go);

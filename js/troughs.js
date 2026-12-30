@@ -10,7 +10,7 @@ import { handItem, isMass, layDown, nameOf, namesOf } from './items.js';
 /** What each is made of. name: what it is called. */
 export const TROUGHS = { food: { name: 'Feeding trough', cost: { plank: 4, stick: 2 } }, water: { name: 'Water trough', cost: { stone: 6 } } };
 /** What goes in the one for food, how many of that, and how many litres go in the other one. PAIL: how much a bucket holds. */
-export const FEED = ['wheat', 'corn', 'potato', 'carrot'], HOLDS = 24, LITRES_IN = 100, PAIL = 10;
+export const FEED = ['wheat', 'corn', 'potato', 'carrot'], HOLDS = 30, LITRES_IN = 100, PAIL = 10;
 const HALF = 0.95, R = 0.42, IRON_TAP = 1, ENDS = [1, -1], NEAR = 6, TAP_Y = 0.28, TAP_OUT = HALF + 0.29;      // HALF: half of its length, which is along x before turning
 const paint = color => new THREE.MeshLambertMaterial({ color, flatShading: true }), BOARDS = ['#a8743f', '#96683a', '#b17d47'].map(paint), POLE = paint('#6b4c33'), STONES = ['#a39e93', '#b3aea2', '#948f85', '#aaa498'].map(paint), WATER = new THREE.MeshLambertMaterial({ color: '#4f9fc9' });
 const box = (w, h, l, x, y, z, tilt = 0) => { const g = new THREE.BoxGeometry(w, h, l); if (tilt) g.rotateX(tilt); g.translate(x, y, z); return g; };
@@ -38,18 +38,18 @@ export function ghostTrough(kind) {
   const object = new THREE.Group(), plan = TROUGHS[kind]; let ok = null;
   return { object, allowed(yes) { if (yes !== ok) { ok = yes; arrange({ group: object, plan, kind, has: {}, taps: [] }, yes ? GHOST : BLOCKED); } } };
 }
-/** Where the pieces of food lie: two rows of eight, and one on top. */
-const SPOTS = Array.from({ length: HOLDS }, (_, i) => { const u = i * 5 % 8, row = i >> 3; return { x: (u - 3.5) * 0.21 + (row === 2 ? 0.04 : 0), y: row === 2 ? 0.25 : 0.166, z: row === 2 ? (u % 2 ? 0.05 : -0.05) : row ? 0.09 : -0.09, turn: i * 2.4 }; });
+/** Where the pieces of food lie: two rows of eight, and two more on top. */
+const SPOTS = Array.from({ length: HOLDS }, (_, i) => { const u = i * 5 % 8, row = i >> 3; return { x: (u - 3.5) * 0.21 + (row > 1 ? 0.04 : 0), y: row > 1 ? 0.25 : 0.166, z: row > 1 ? (u % 2 === row - 2 ? 0.07 : -0.07) : row ? 0.09 : -0.09, turn: i * 2.4 }; });
 
 export class Troughs {
   constructor(scene, saved) { this.scene = scene; this.list = []; this.ghosts = ENDS.map(s => { const g = new THREE.Group(); g.add(tapOn(s, FAINT)); g.visible = false; scene.add(g); return g; }); this.reset(saved); }
   reset(saved) { for (const t of this.list) this.scene.remove(t.group); this.list = (saved ?? []).filter(s => s.kind in TROUGHS).map(s => this.make(s)); this.settle(); }
-  /** has: how much of what it is made of is there. food: how many of each kind lie in it. water: the litres in it. taps: the ends with a tap, 1 or -1. */
-  make({ x, z, turn = 0, kind, has = {}, food = {}, water = 0, taps = [] }) {
-    const t = { x, z, turn, kind, plan: TROUGHS[kind], has: { ...has }, food: { ...food }, water, taps: ENDS.filter(s => taps.includes(s)), group: new THREE.Group(), inside: null }; for (const k in t.plan.cost) t.has[k] ??= 0;
+  /** has: how much of what it is made of is there. food: how many of each kind lie in it. water: the litres in it. mine: workers leave it alone. taps: the ends with a tap, 1 or -1. */
+  make({ x, z, turn = 0, kind, has = {}, food = {}, water = 0, taps = [], mine = false }) {
+    const t = { x, z, turn, kind, plan: TROUGHS[kind], has: { ...has }, food: { ...food }, water, mine, taps: ENDS.filter(s => taps.includes(s)), group: new THREE.Group(), inside: null }; for (const k in t.plan.cost) t.has[k] ??= 0;
     t.group.position.set(x, groundAt(x, z), z); t.group.rotation.y = turn; arrange(t, GHOST); this.scene.add(t.group); this.show(t); return t;
   }
-  save() { return this.list.map(({ x, z, turn, kind, has, food, water, taps }) => ({ x, z, turn, kind, has: { ...has }, ...(this.count({ food }) && { food: { ...food } }), ...(water && { water }), ...(taps.length && { taps: [...taps] }) })); }
+  save() { return this.list.map(({ x, z, turn, kind, has, food, water, taps, mine }) => ({ x, z, turn, kind, has: { ...has }, ...(this.count({ food }) && { food: { ...food } }), ...(water && { water }), ...(mine && { mine }), ...(taps.length && { taps: [...taps] }) })); }
   /** What is in it, drawn. */
   show(t) {
     if (t.inside) t.group.remove(t.inside); t.inside = new THREE.Group(); t.group.add(t.inside);
@@ -94,7 +94,7 @@ export class Troughs {
   /** What is in it, in words. */
   text(t) {
     if (t.kind === 'water') return `${t.plan.name}: ${t.water ? `${t.water} of ${LITRES_IN} L` : 'empty'}`;
-    const all = FEED.filter(k => t.food[k]).map(k => `${t.food[k]} ${t.food[k] === 1 || isMass(k) ? nameOf(k) : namesOf(k)}`); return `${t.plan.name}: ${all.join(', ') || 'empty'}${this.count(t) >= HOLDS ? ', full' : ''}`;
+    const all = FEED.filter(k => t.food[k]).map(k => `${t.food[k]} ${t.food[k] === 1 || isMass(k) ? nameOf(k) : namesOf(k)}`); return `${t.plan.name}: ${all.join(', ') || 'empty'}${this.count(t) >= HOLDS ? ', full' : ''}. ${t.mine ? 'Workers leave it alone' : 'Workers may fill it'}`;
   }
   left(t) { const word = { plank: 'planks', stick: 'sticks', stone: 'stones' }; return `${t.plan.name}: ${Object.entries(t.plan.cost).map(([k, n]) => `${t.has[k]} of ${n} ${word[k]}`).join(', ')}`; }
   /** The closest one for an animal, as a place to go to: { x, z, r, it }, or null. good(t): whether it has what is looked for. free(place): whether it can get there. */

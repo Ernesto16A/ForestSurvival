@@ -8,7 +8,7 @@ import { drawPump } from './oil.js';
 import { massOf } from './bulk.js';
 import { starving, thirsty } from './care.js';
 
-const CREAM = '#f6e7c4', INK = '#2b2114', RED = '#b23a22', BUILT = '#2b2114', HOME = '#2c7391', WHEELS = '#96530f';
+const CREAM = '#f6e7c4', INK = '#2b2114', RED = '#b23a22', BUILT = '#2b2114', HOME = '#2c7391', WHEELS = '#96530f', PEOPLE = '#7a3f8c';
 /** The ground of a mine, by its kind. */
 const ROCKS = { stone: '#a5a097', iron: '#a9694a', coal: '#5d5a5c', copper: '#5f927c', zinc: '#87a5cf', sand: '#dcc486' }, SQUARES = 6.5;      // SQUARES: from this zoom on, in dots a metre, the squares of the grid can be seen
 const GRASS = [196, 190, 120], THIN = [148, 164, 92], THICK = [104, 133, 74];
@@ -26,6 +26,7 @@ const ICONS = Object.fromEntries(Object.entries({
   bunker: 'M3 8h3v9h12V8h3v12H3zM8 15l4-6 4 6z',
   silo: 'M4 3h16v9l-5 4v2H9v-2l-5-4zM5 17h2v4H5zM17 17h2v4h-2z',
   fire: 'M12 2.500c1 4 6.500 6 6.500 12a6.500 6.500 0 0 1-13 0c0-3 2-4 2.500-7c2 1 2.800 2 3 3.200c1.300-2 1.500-5 1-8.200z',
+  person: 'M12 2.500a4.200 4.200 0 1 0 0 8.400a4.200 4.200 0 1 0 0-8.400zM4 21.500c0-6 3-9 8-9s8 3 8 9z',
   saw,
   well: 'M12 2.500S5 10.500 5 15a7 7 0 0 0 14 0c0-4.500-7-12.500-7-12.500z',
   trough: 'M1.500 7h4l2 7.500h9l2-7.500h4L19 18.500H5zM5.500 20h3v1.500h-3zM15.500 20h3v1.500h-3z',
@@ -104,6 +105,11 @@ function badge(g, x, y, r, mark) {
 }
 const fit = (c, w, h) => { const d = Math.min(2, devicePixelRatio || 1), W = Math.round(w * d), H = Math.round(h * d); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } return d; };
 
+/** Joins marks that are closer together than a distance: [{ x, y, names }]. */
+function huddles(list, near) {
+  const out = []; for (const p of list) { const q = out.find(q => Math.hypot(q.x - p.x, q.y - p.y) < near); if (q) q.names.push(...p.names); else out.push(p); } return out;
+}
+
 /** Rooms that share a side count as one house, once they have a wall or a roof. Foundations alone are drawn, but get no mark. */
 function homes(list) {
   const bases = new Map(list.filter(p => p.type === 'base').map(p => [p.x + ',' + p.z, p])), walled = new Set(list.filter(p => !['base', 'low', 'fence', 'wicket'].includes(p.type)).flatMap(p => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => (p.x + a) + ',' + (p.z + b))))), found = [];
@@ -115,28 +121,33 @@ function homes(list) {
   return found;
 }
 
+/** Lets the mouse and the fingers move and zoom a map, which gets `held`: the fingers on it. moved(): called when it was dragged. */
+export function listen(map) {
+  let travel = 0; const { canvas } = map, held = new Map(), at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
+  canvas.addEventListener('wheel', e => { e.preventDefault(); map.zoom(Math.exp(-Math.sign(e.deltaY) * 0.18), ...at(e)); }, { passive: false });
+  canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, at(e)); travel = 0; if (!map.plan) map.tell(); });
+  canvas.addEventListener('pointermove', e => {
+    const before = held.get(e.pointerId), now = at(e); if (e.pointerType === 'mouse') { map.over = now; if (map.plan) map.changed = true; } if (!before) return;
+    travel += Math.hypot(now[0] - before[0], now[1] - before[1]); const other = [...held].find(([id]) => id !== e.pointerId)?.[1];
+    if (other) {      // two fingers: what is between them stays between them
+      const mid = p => [(p[0] + other[0]) / 2, (p[1] + other[1]) / 2], gap = p => Math.max(20, Math.hypot(p[0] - other[0], p[1] - other[1])), a = mid(before), b = mid(now);
+      map.x -= (b[0] - a[0]) / map.scale; map.z -= (b[1] - a[1]) / map.scale; map.zoom(gap(now) / gap(before), ...b);
+    } else { map.x -= (now[0] - before[0]) / map.scale; map.z -= (now[1] - before[1]) / map.scale; }
+    held.set(e.pointerId, now); map.changed = true; map.moved?.();
+  });
+  canvas.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && !e.button && held.has(e.pointerId) && travel < 6 && map.plan) { map.over = at(e); map.place(); } });
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, e => held.delete(e.pointerId));
+  canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (e.button === 2) map.back(); });
+  map.held = held;
+}
+
 /** builds: what can be placed on the map, plans like those of the build menu, with blockers(): what is in the way after a check. why(cells): why ground can't be built on, or null.
  *  lists: the game's own lists. me(): { x, z, facing, yaw, riding, own }, own: the vehicle or horse that the player is on. */
 export class GameMap {
   constructor({ lists, me, small, big, onClose, builds, why, coarse }) {
     Object.assign(this, { builds, why, coarse, plan: null, quarters: 0, over: null, spot: null, said: null,
       lists, me, small, big, canvas: big.querySelector('canvas'), open: false, scale: 2.4, x: 0, z: 0, last: 0, was: '', near: 1, marksAt: -1 });
-    let travel = 0; const { canvas } = this, held = new Map(), at = e => { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2]; };
-    canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-Math.sign(e.deltaY) * 0.18), ...at(e)); }, { passive: false });
-    canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); held.set(e.pointerId, at(e)); travel = 0; if (!this.plan) this.tell(); });
-    canvas.addEventListener('pointermove', e => {
-      const before = held.get(e.pointerId), now = at(e); if (e.pointerType === 'mouse') { this.over = now; if (this.plan) this.changed = true; } if (!before) return;
-      travel += Math.hypot(now[0] - before[0], now[1] - before[1]); const other = [...held].find(([id]) => id !== e.pointerId)?.[1];
-      if (other) {      // two fingers: what is between them stays between them
-        const mid = p => [(p[0] + other[0]) / 2, (p[1] + other[1]) / 2], gap = p => Math.max(20, Math.hypot(p[0] - other[0], p[1] - other[1])), a = mid(before), b = mid(now);
-        this.x -= (b[0] - a[0]) / this.scale; this.z -= (b[1] - a[1]) / this.scale; this.zoom(gap(now) / gap(before), ...b);
-      } else { this.x -= (now[0] - before[0]) / this.scale; this.z -= (now[1] - before[1]) / this.scale; }
-      held.set(e.pointerId, now); this.changed = true;
-    });
-    canvas.addEventListener('pointerup', e => { if (e.pointerType === 'mouse' && !e.button && held.has(e.pointerId) && travel < 6 && this.plan) { this.over = at(e); this.place(); } });
-    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(end, e => held.delete(e.pointerId));
-    canvas.addEventListener('contextmenu', e => { e.preventDefault(); if (e.button === 2) this.back(); });
-    this.held = held;
+    listen(this);
     big.querySelector('.in').addEventListener('click', () => this.zoom(1.5)); big.querySelector('.out').addEventListener('click', () => this.zoom(1 / 1.5));
     big.querySelector('.me').addEventListener('click', () => this.centre()); big.querySelector('.close').addEventListener('click', onClose);
     big.querySelector('.build').addEventListener('click', () => this.toggle());
@@ -290,13 +301,20 @@ export class GameMap {
     if (k >= SQUARES) this.squares(g, W, H, k); this.plans(g, this.x, this.z, Math.max(W, H) / 2 / k); if (this.plan) this.drawPlan(g, k); g.restore();
     const px = x => W / 2 + (x - this.x) * k, py = z => H / 2 + (z - this.z) * k, R = 14, taken = [], free = b => !taken.some(t => t[0] < b[2] && b[0] < t[2] && t[1] < b[3] && b[1] < t[3]);
     const ax = px(me.x), ay = py(me.z), shown = []; taken.push([ax - 11, ay - 11, ax + 11, ay + 11]); if (k >= SQUARES) for (const m of this.lists.mines.list) taken.push([px(m.x - 2), py(m.z - 2), px(m.x + 2), py(m.z + 2)]);      // names stay off its squares
+    // The people on it come first. Those who are close together share a mark.
+    for (const { x, y, names } of this.people ? huddles(this.people.map(p => ({ x: px(p.x), y: py(p.z), names: [p.name] })), 2 * R) : []) {
+      if (x < -R || y < -R || x > W + R || y > H + R) continue; taken.push([x - R, y - R, x + R, y + R]);
+      shown.push([{ name: names.length > 3 ? `${names.slice(0, 2).join(', ')} and ${names.length - 2} more` : names.join(', '), ready: true, icon: 'person', color: PEOPLE }, x, y]);
+    }
+    const crowd = shown.length;
     for (const m of this.marks()) {
       if (m.it && m.it === me.own) continue; const x = px(m.x), y = py(m.z) - (m.icon === 'mine' && k >= SQUARES ? 2 * k + R + 3 : 0), b = [x - R + 2, y - R + 2, x + R - 2, y + R - 2]; if (x < -R || y < -R || x > W + R || y > H + R) continue;
       if (free(b)) { taken.push(b); shown.push([m, x, y]); badge(g, x, y, R, m); } else { g.beginPath(); g.arc(x, y, 4, 0, 7); g.fillStyle = m.color; g.fill(); g.lineWidth = 1.5; g.strokeStyle = CREAM; g.stroke(); }
     }
+    for (const [m, x, y] of shown.slice(0, crowd)) badge(g, x, y, R, m);
     g.font = '700 18px "Barlow Condensed",sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle'; g.lineJoin = 'round'; this.names = [];
     for (const [m, x, y] of shown) {
-      const name = m.ready ? m.name : m.name + ' (not finished)', w = g.measureText(name).width, spot = [[x + R + 5, y], [x - R - 5 - w, y], [x - w / 2, y + R + 12], [x - w / 2, y - R - 12]].find(([a, b]) => free([a - 2, b - 10, a + w + 2, b + 10])); if (!spot) continue;
+      const name = m.ready ? m.name : m.name + ' (not finished)', w = g.measureText(name).width, spot = [[x + R + 5, y], [x - R - 5 - w, y], [x - w / 2, y + R + 12], [x - w / 2, y - R - 12]].find(([a, b]) => free([a - 2, b - 10, a + w + 2, b + 10]) && (m.icon !== 'person' || a > 2 && a + w < W - 2)); if (!spot) continue;
       taken.push([spot[0] - 2, spot[1] - 10, spot[0] + w + 2, spot[1] + 10]); g.lineWidth = 4; g.strokeStyle = CREAM; g.strokeText(name, ...spot); g.fillStyle = INK; g.fillText(name, ...spot); this.names.push(name);
     }
     if (this.plan) {      // which side is which: where goods go in and out, or where the door is

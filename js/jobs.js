@@ -7,6 +7,8 @@ import { KINDS as MINES, mineTool, rockOf } from './mines.js';
 import { DEPTH, SEEDS } from './planting.js';
 import { MELTS, MOST, ROOM } from './furnaces.js';
 import { MEAL } from './workers.js';
+import { LITRES, SMELLS } from './care.js';
+import { LITRES_IN, PAIL } from './troughs.js';
 
 /** What someone can be told to do outside, by the words it is saved with. name: in the menu, does: in a sentence, tool: what it takes. mine: which kind of mine. */
 export const JOBS = {
@@ -14,6 +16,7 @@ export const JOBS = {
   stone: { name: 'Mine stone', does: 'mines stone', tool: 'pickaxe', mine: 'stone' }, iron: { name: 'Mine iron ore', does: 'mines iron ore', tool: 'pickaxe', mine: 'iron' }, coal: { name: 'Mine coal', does: 'mines coal', tool: 'pickaxe', mine: 'coal' }, copper: { name: 'Mine copper ore', does: 'mines copper ore', tool: 'pickaxe', mine: 'copper' }, zinc: { name: 'Mine zinc ore', does: 'mines zinc ore', tool: 'pickaxe', mine: 'zinc' }, sand: { name: 'Dig sand', does: 'digs sand', tool: 'shovel', mine: 'sand' }, any: { name: 'Mine anything', does: 'mines anything', tool: 'pickaxe', mine: 'any' },
   // Not on the contract for now (Ernest). Whoever has this job from before goes on with it.
   plant: { name: 'Plant saplings', does: 'plants saplings', tool: 'shovel' },
+  stock: { name: 'Livestock', does: 'looks after the animals', needs: 'bucket, shears' },      // both are fetched when they are needed
   farm: { name: 'Farming', does: 'farms the fields', tool: 'hoe' },
   saw: { name: 'Saw logs', does: 'saws logs' }, melt: { name: 'Run the furnace', does: 'runs the furnace' },
   run: { name: 'Run a machine', does: 'runs a machine' },      // which one is in `unit`
@@ -27,9 +30,9 @@ export const SUPPLIES = { coal: { name: 'Coal', to: 'generators, furnaces' }, fo
 /** What can be gathered. Someone picks up all of it, or only the kinds in their `items`. ALONG: what goes along with a kind, since the menu is full, and what they are called together. */
 export const GATHER = ['log', 'stick', 'stone', 'ore', 'coal', 'iron', 'berries', 'wheat', 'wool', 'meat', 'egg', 'feather'];      // berries: also from the bushes
 export const DROPS = ['wool', 'meat', 'egg', 'feather'];      // what comes from animals, in a menu of its own
-export const ALONG = { log: { name: 'logs and planks', kinds: ['plank'] }, stick: { name: 'sticks and arrows', kinds: ['arrow'] }, stone: { name: 'stone, sand and glass', kinds: ['sand', 'glass'] }, ore: { name: 'ore', kinds: ['copperore', 'zincore'] }, iron: { name: 'metal, cable, screens', kinds: ['steel', 'copper', 'zinc', 'brass', 'wire', 'cable', 'circuit', 'screen', 'laptop', 'smartphone', 'turbo'] }, wheat: { name: 'crops', kinds: ['corn', 'carrot', 'potato'] }, berries: { name: 'berries, cooked food', kinds: ['cooked', 'friedegg', 'baked'] }, coal: { name: 'coal, rubber, powder etc.', kinds: ['rubber', 'plastic', 'bottle', 'waterbottle', 'gunpowder', 'pistolmag', 'riflemag'] } };
+export const ALONG = { log: { name: 'logs and planks', kinds: ['plank'] }, stick: { name: 'sticks and arrows', kinds: ['arrow'] }, stone: { name: 'stone, sand and glass', kinds: ['sand', 'glass'] }, ore: { name: 'ore', kinds: ['copperore', 'zincore'] }, iron: { name: 'metal, cable, screens', kinds: ['steel', 'copper', 'zinc', 'brass', 'wire', 'cable', 'circuit', 'screen', 'laptop', 'smartphone', 'turbo'] }, wheat: { name: 'crops', kinds: ['corn', 'carrot', 'potato'] }, berries: { name: 'food and medicine', kinds: ['cooked', 'friedegg', 'baked', 'mushroom', 'medicine'] }, coal: { name: 'coal, rubber, powder etc.', kinds: ['rubber', 'plastic', 'bottle', 'waterbottle', 'gunpowder', 'pistolmag', 'riflemag'] } };
 const REACH = 40, SQUARES = 12, BUSHES = 5, BUSY = 3, BLOW = 0.72, LANDS = 0.36;      // REACH: how far trees are looked for, in steps of 32 metres, which is more than someone can walk in a day. SQUARES: the same for wild sticks and stones, in squares. BUSHES: the same for berries. BUSY: for how many milliseconds a frame. BLOW: seconds for one blow, LANDS: when it lands
-const LYING = 24, LOGS = 200, NEXT = 12, WAIT = 40, TRIP = { log: 1, plank: PLANKS }, SMALL = ['stone', 'stick', 'ore', 'copperore', 'zincore', 'sand', 'coal', 'iron', 'copper', 'zinc', 'brass', 'wire', 'cable', 'circuit', 'screen', 'laptop', 'smartphone', 'turbo', 'steel', 'wool', 'wheat', 'corn', 'carrot', 'potato', 'berries', 'baked', 'meat', 'cooked', 'egg', 'friedegg', 'feather', 'arrow', 'rubber', 'plastic', 'bottle', 'waterbottle', 'glass', 'gunpowder', 'pistolmag', 'riflemag'];      // LYING: how many things may lie around before someone waits for room. LOGS: the same for the logs of someone who fells trees and carries nothing. NEXT: how close a stump has to be to be cut away too, in metres. WAIT: how close a vehicle that drives has to be to wait for it. TRIP: how many are carried at once, 2 if left out
+const LYING = 24, LOGS = 200, NEXT = 12, WAIT = 40, TRIP = { log: 1, plank: PLANKS }, SMALL = ['stone', 'stick', 'ore', 'copperore', 'zincore', 'sand', 'coal', 'iron', 'copper', 'zinc', 'brass', 'wire', 'cable', 'circuit', 'screen', 'laptop', 'smartphone', 'turbo', 'steel', 'wool', 'wheat', 'corn', 'carrot', 'potato', 'berries', 'baked', 'meat', 'cooked', 'egg', 'friedegg', 'feather', 'mushroom', 'medicine', 'arrow', 'rubber', 'plastic', 'bottle', 'waterbottle', 'glass', 'gunpowder', 'pistolmag', 'riflemag'];      // LYING: how many things may lie around before someone waits for room. LOGS: the same for the logs of someone who fells trees and carries nothing. NEXT: how close a stump has to be to be cut away too, in metres. WAIT: how close a vehicle that drives has to be to wait for it. TRIP: how many are carried at once, 2 if left out
 const NEEDS = ['log', 'plank', 'stick', 'stone', 'iron', 'beam', 'wheel', 'engine', 'engine2', 'engine3', 'panel', 'tank', 'minitank', 'bigtank', 'hitch', 'wool', 'wire', 'steel', 'cable', 'circuit', 'screen', 'glass', 'copper', 'brass', 'turbo', 'rubber', 'plastic', 'gunpowder'];      // what blueprints are made of
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), trip = kind => TRIP[kind] ?? (isBoth(kind) ? 1 : 2), many = kind => ITEMS[kind]?.names ?? nameOf(kind) + (isMass(kind) ? '' : kind === 'hitch' ? 'es' : 's');
 /** What someone gathers when a kind is chosen, in words. */
@@ -37,6 +40,9 @@ export const gathered = kind => ALONG[kind]?.name ?? many(kind);
 const world = (h, x, z) => ({ x: h.x + Math.cos(h.turn) * x + Math.sin(h.turn) * z, z: h.z - Math.sin(h.turn) * x + Math.cos(h.turn) * z });
 const own = (h, p) => { const dx = p.x - h.x, dz = p.z - h.z; return { x: dx * Math.cos(h.turn) - dz * Math.sin(h.turn), z: dx * Math.sin(h.turn) + dz * Math.cos(h.turn) }; };
 const closest = (all, p) => all.reduce((a, b) => !a || apart(b, p) < apart(a, p) ? b : a, null);
+
+/** Looking after animals. isPail: a bucket, empty or full. RATION: how much of each of MIXED lies in a feeding trough when it is filled. */
+const isPail = kind => kind === 'bucket' || kind === 'waterbucket', MIXED = ['wheat', 'corn', 'potato'], RATION = 10;
 
 export class Jobs {
   /** kit: the parts of the game it works with. beds: vehicles whose load can be used. sites: everything that is built from blueprints. holeAt(at): see find in planting.js. finished(kit, it): the last piece was brought. */
@@ -87,8 +93,8 @@ export class Jobs {
     const out = this.workers.outOfHome(w.bed, s), doors = out.findLast(p => p.shut), into = out.filter(p => !p.shut).reverse().map(p => ({ ...p }));
     return [{ goal: into.find(p => p.x !== undefined) }, ...into, ...(doors ? [{ ...doors }] : []), act, ...out];
   }
-  fetch(w, { r }) {
-    const { tool } = JOBS[w.job]; w.say = `gets ${tool === 'axe' ? 'an' : 'a'} ${tool} from the rack`;
+  fetch(w, { r }, { tool } = JOBS[w.job]) {
+    w.say = `gets ${tool === 'axe' ? 'an ' : tool === 'shears' ? '' : 'a '}${tool} from the rack`;
     return this.toRack(w, r, () => { const best = r.load.filter(it => baseOf(it.kind) === tool).sort((a, b) => (ITEMS[b.kind].power ?? 1) - (ITEMS[a.kind].power ?? 1) || (a.wear ?? 0) - (b.wear ?? 0))[0]; if (!best || !this.racks.list.includes(r)) return; w.tool = { kind: best.kind, wear: best.wear ?? 0 }; this.racks.off(r, best); this.workers.grip(w); });
   }
   /** Hangs the tool back, or gives null when there is no free peg. */
@@ -205,8 +211,8 @@ export class Jobs {
     return s.hall ? this.visit(w, s.hall, s.i, then) : this.go(w, s.spot, s, then);
   }
   /** Steps to where the things in the hands go. to: one place, or else the closest that takes them. */
-  bring(w, to = this.dest(w, w.hands[0])) {
-    const [kind] = w.hands; if (!to) return null; to.aim?.(); w.say = `carries ${many(kind)} to ${to.name}`;
+  bring(w, to = isPail(w.hands[0]) ? null : this.dest(w, w.hands[0])) {
+    const [kind] = w.hands; if (isPail(kind)) return this.shelve(w); if (!to) return null; to.aim?.(); w.say = `carries ${many(kind)} to ${to.name}`;
     const then = () => { while (w.hands && to.put()) if (!--w.hands[1]) w.hands = null; this.workers.grip(w); };
     return to.hall ? this.visit(w, to.hall, to.i, then) : this.go(w, to.spot, to, then);
   }
@@ -497,6 +503,80 @@ export class Jobs {
     if (lacks.size) return this.no(w, [lacks.has('coal') && 'there is no coal to bring', lacks.has('food') && 'there are no ripe berries, carrots or cooked food to bring'].filter(Boolean).join(', and ') + (lacks.has('coal') && this.silos.list.some(s => s.n && s.kind === 'coal') ? '. Bring some coal from the silo with a tipper' : ''));
     return this.no(w, shut ?? (spots.length ? 'someone else brings what is needed' : `there is enough ${coal && food ? 'coal and food' : coal ? 'coal' : 'food'} everywhere`));
   }
+  // ---------- livestock ----------
+  /** How many others are on the way with something for a trough. */
+  coming(w, key) { return this.workers.list.filter(o => o !== w && o.where === 'field' && o.claim?.includes(key)).length; }
+  /** The animals that look for food and water by themselves, each with its kind, what it eats and how far away it smells that. */
+  *herd() { for (const [kit, eats, far] of this.herds) for (const s of kit.list) if (!s.comes && !s.cart && kit.ridden !== s) yield { kit, s, eats, far, free: p => !kit.pens?.crosses(s, p) }; }
+  /** The water troughs with animals around that need more than is in them. One with a tap is left to the player and their hose. dry: how many animals have no trough close by. */
+  springs(w) {
+    const need = new Map(); let dry = 0; for (const { s, free } of this.herd()) { const p = this.troughs.near(s, SMELLS, free, t => t.kind === 'water'); if (p) need.set(p.it, (need.get(p.it) ?? 0) + LITRES); else dry++; }
+    const all = []; for (const [t, n] of need) { const key = `water${t.x},${t.z}`, want = Math.min(LITRES_IN, n), short = want - t.water - this.coming(w, key) * PAIL; if (short > 0 && !t.taps.length) all.push({ t, key, short, full: t.water / want }); }
+    return { all, dry };
+  }
+  /** What the feeding troughs lack that workers may fill: RATION of each crop. eaten: an animal that finds its food there eats that kind. */
+  mangers(w) {
+    const eaten = new Set(); for (const { s, eats, far, free } of this.herd()) { const p = this.troughs.near(s, far, free, t => t.kind === 'food' && !t.mine); if (p) eaten.add(`${eats}${p.it.x},${p.it.z}`); }
+    const out = []; for (const t of this.troughs.list) if (t.kind === 'food' && !t.mine) for (const kind of MIXED) { const key = `${kind}${t.x},${t.z}`, has = t.food[kind] ?? 0, short = RATION - has - this.coming(w, key) * 2; if (short > 0 && this.troughs.fits(t, kind)) out.push({ t, key, kind, short, full: has / RATION, eaten: eaten.has(key) }); }
+    return out;
+  }
+  /** The bucket someone uses: the one they put down, or one in or beside their home. */
+  pail(w) {
+    const { bed } = w, taken = this.taken(w), room = !bed.trailer && this.houses.homeAt(bed.x, bed.z), home = o => bed.trailer ? bed.trailer.distance(o) < 3 : !!room && room.tiles.some(t => Math.abs(t.x - o.x) < 4 && Math.abs(t.z - o.z) < 4);
+    const all = this.items.loose.filter(o => isPail(o.kind) && !taken.has(o) && o.y < 1.6 && [null, room || null].includes(this.houses.homeAt(o.x, o.z) || null) && (o.by === w.name || home(o))); return all.find(o => o.by === w.name) ?? closest(all, w.body.pos);
+  }
+  /** Steps to a place outside or in their own home, and out of there again. */
+  reach(w, at, then) {
+    const room = this.houses.homeAt(at.x, at.z); if (!room) { const spot = this.near(w, at, 0.6); return spot && this.go(w, spot, at, then); }
+    const s = this.nearIn(at, room, 0.55); if (!s) return null; const out = this.workers.outOfHome(w.bed, s), doors = out.findLast(p => p.shut), into = out.filter(p => !p.shut).reverse().map(p => ({ ...p }));
+    return [{ goal: into.find(p => p.x !== undefined) }, ...into, ...(doors ? [{ ...doors }] : []), { face: { x: at.x, z: at.z }, wait: 0.4, then }, ...out];
+  }
+  /** Puts the bucket back where it was, or down right here when that is not possible. */
+  shelve(w) {
+    const lay = at => { if (!w.hands) return; w.body.land = 0.6; this.items.put({ kind: w.hands[0], x: at.x, z: at.z, y: groundAt(at.x, at.z), turn: 0, by: w.name }); w.hands = null; w.shelf = null; this.workers.grip(w); }, at = w.shelf, steps = at && this.reach(w, at, () => lay(at));
+    if (steps) { w.say = 'brings the bucket back'; return steps; } return [{ wait: 0.3, then: () => { const { pos, facing } = w.body; lay({ x: pos.x + Math.sin(facing) * 0.5, z: pos.z + Math.cos(facing) * 0.5 }); } }];
+  }
+  /** Steps with the bucket: to the closest well, or to the trough that has the least. */
+  water(w, all) {
+    const [kind] = w.hands, { pos } = w.body, best = all.sort((a, b) => (a.full < 0.3 ? 0 : 1) - (b.full < 0.3 ? 0 : 1) || apart(a.t, pos) - apart(b.t, pos)), hold = kind => { w.hands = [kind, 1]; this.workers.grip(w); };
+    for (const { t, key } of best) {
+      if (kind === 'bucket') {
+        for (const o of this.wells.list.filter(o => this.wells.done(o)).sort((a, b) => apart(a, pos) + apart(a, t) - apart(b, pos) - apart(b, t))) { const spot = this.near(w, o, 1.3); if (!spot) continue; w.claim = [key]; w.say = 'fetches water'; return this.go(w, spot, o, () => { if (!this.wells.list.includes(o) || !w.hands) return; w.body.land = 1; hold('waterbucket'); }, 0.8); } continue;
+      }
+      const spot = this.near(w, t, 0.9); if (!spot) continue; w.claim = [key]; w.say = 'carries water to the trough';
+      return this.go(w, spot, t, () => { if (!this.troughs.list.includes(t) || !w.hands || t.water >= LITRES_IN) return; w.body.land = 0.8; this.troughs.pour(t, PAIL); hold('bucket'); }, 0.6);
+    }
+    return null;
+  }
+  /** What is missing to look after the animals, as a list of sentences. */
+  missing(w, { all, dry } = this.springs(w), food = this.mangers(w), from = {}) {
+    const out = [], ripe = this.sheep.list.some(s => this.sheep.ready(s) && !s.comes), sum = kinds => kinds.length > 1 ? `${kinds.slice(0, -1).join(', ')} and ${kinds.at(-1)}` : kinds[0];
+    if (all.length) { if (!this.wells.list.some(o => this.wells.done(o))) out.push('there is no well for water'); else if (!isPail(w.hands?.[0]) && !this.pail(w)) out.push('there is no bucket in or beside the house for water'); }
+    if (dry) out.push(`${dry === 1 ? 'one animal has' : `${dry} animals have`} no water trough close by`);
+    const none = [...new Set(food.filter(f => f.eaten && f.full < 0.3).map(f => f.kind))].filter(k => !(from[k] ??= this.source(w, k) ?? 0)); if (none.length) out.push(`there ${none.length === 1 && isMass(none[0]) ? 'is' : 'are'} no ${sum(none.map(many))} for the feeding trough`);
+    if (ripe && baseOf(w.tool?.kind) !== 'shears' && !this.toolAt(w.bed, 'shears')) out.push(this.racksOf(w.bed).length ? 'there are no shears on the rack at home' : 'there is no tool rack at home for shears'); return out;
+  }
+  /** Looks after the animals: water first, since they die without it, then food, and then the sheep whose wool has grown back. */
+  stock(w) {
+    const { pos } = w.body, springs = this.springs(w);
+    if (w.hands) {
+      const [kind] = w.hands; if (isPail(kind)) return this.water(w, springs.all);
+      for (const { t, key } of this.mangers(w).filter(f => f.kind === kind).sort((a, b) => a.full - b.full || apart(a.t, pos) - apart(b.t, pos))) { const spot = this.near(w, t, 0.9); if (!spot) continue; const steps = this.bring(w, { x: t.x, z: t.z, spot, name: 'the feeding trough', put: () => { if (!this.troughs.list.includes(t) || !this.troughs.fits(t, kind)) return false; this.troughs.put(t, kind); return true; } }); w.claim = [key]; return steps; }
+      return null;
+    }
+    if (springs.all.length && this.wells.list.some(o => this.wells.done(o))) {
+      const o = this.pail(w), steps = o && this.reach(w, o, () => { if (!this.items.loose.includes(o)) { w.steps = []; return; } w.body.land = 0.6; w.shelf = this.houses.homeAt(o.x, o.z) || !w.shelf ? { x: o.x, z: o.z } : w.shelf; this.items.forget(o); w.claim = []; w.hands = [o.kind, 1]; this.workers.grip(w); }); if (steps) { w.claim = [o]; w.say = 'gets the bucket'; return steps; }
+    }
+    const food = this.mangers(w), from = {}, level = f => f.full < 0.2 ? 0 : f.full < 0.6 ? 1 : 2;
+    for (const f of food.sort((a, b) => level(a) - level(b) || apart(a.t, pos) - apart(b.t, pos))) { const s = from[f.kind] ??= this.source(w, f.kind) ?? 0; if (!s) continue; w.say = `fetches ${many(f.kind)}`; const steps = this.take(w, s, Math.min(trip(f.kind), f.short)); w.claim.push(f.key); return steps; }
+    const taken = this.taken(w), { sheep } = this;
+    for (const s of sheep.list.filter(s => sheep.ready(s) && !s.comes && !taken.has(s)).sort((a, b) => apart(a, pos) - apart(b, pos))) {
+      const spot = this.near(w, s, 0.9); if (!spot) continue; if (baseOf(w.tool?.kind) !== 'shears') { const best = this.toolAt(w.bed, 'shears'); if (!best) break; return this.fetch(w, best, { tool: 'shears' }); }
+      w.claim = [s]; w.say = 'shears a sheep'; const at = { x: s.x, z: s.z };
+      return [...this.go(w, spot, at, () => { if (!sheep.list.includes(s) || !sheep.ready(s) || s.comes || apart(s, pos) > 2) { w.steps = []; return; } Object.assign(at, { x: s.x, z: s.z }); w.steps[0].face = at; s.goal = null; s.v = 0; s.wait = 3; }, 0.1), this.blows(at, () => { if (sheep.list.includes(s) && sheep.ready(s) && apart(s, pos) < 2.3) this.clip(s, pos); return false; })];
+    }
+    const no = this.missing(w, springs, food, from); return this.no(w, no.length ? no.join(', and ') : [...this.herd()].length ? 'there is nothing to do for the animals right now' : 'there are no animals to look after, or they follow you');
+  }
   no(w, why) { w.why = why; return null; }
   /** The steps to get the tool first, null when it is in the hand, or [] when there is none. */
   tool(w) {
@@ -513,10 +593,10 @@ export class Jobs {
     if (tool && !this.toolAt(w.bed, tool) && baseOf(w.tool?.kind) !== tool && !this.laid(w)) return this.no(w, this.racksOf(w.bed).length ? `there is no ${tool} on the rack at home` : `there is no tool rack at home for ${tool === 'axe' ? 'an' : 'a'} ${tool}`);
     if (w.hands && w.job === 'wood') { this.workers.empty(w); return [{ wait: 0.3 }]; }
     if (w.hands) {
-      const own = w.job === 'build' || w.job === 'plant' || w.job === 'farm' || w.job === 'saw' || w.job === 'melt' || w.job === 'run' || w.job === 'supply' ? this[w.job](w) : null; if (own?.length && w.say) return own;
+      const own = w.job === 'build' || w.job === 'plant' || w.job === 'farm' || w.job === 'saw' || w.job === 'melt' || w.job === 'run' || w.job === 'supply' || w.job === 'stock' ? this[w.job](w) : null; if (own?.length && w.say) return own;
       const steps = this.bring(w); if (steps) return steps; const truck = this.awaited(w, w.hands[0]); if (truck) { w.say = `waits for the ${truck} to stop`; return [{ wait: 0.5 }]; } this.workers.empty(w); return [{ wait: 0.5 }];
     }
-    if (w.tool && baseOf(w.tool.kind) !== tool) { const back = this.hang(w); if (back) return back; this.lose(w); }
+    if (w.tool && baseOf(w.tool.kind) !== tool && !(w.job === 'stock' && baseOf(w.tool.kind) === 'shears')) { const back = this.hang(w); if (back) return back; this.lose(w); }
     const steps = this[w.job](w); return steps?.length ? steps : (steps && this.no(w, `there is no ${tool} on the rack at home`), null);
   }
   /** Decides what someone with a job outside does. on: whether it is time to work, day: whether they are up. */
