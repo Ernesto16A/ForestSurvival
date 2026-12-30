@@ -24,6 +24,8 @@ export function createInput(canvas) {
   input.takePick = () => { const p = input.pick; input.pick = false; return p; };
   /** The pipes of a harvester that were asked for, comma for the crop and full stop for the seeds: 'grain', 'grist'. */
   input.pipes = []; input.takePipes = () => { const p = input.pipes; input.pipes = []; return p; };
+  /** T, or its button on a phone: the player's own phone. */
+  input.takePhone = () => { const t = input.phone; input.phone = false; return t; };
   input.takePack = () => { const b = input.pack; input.pack = false; return b; };
   input.takeBuild = () => { const b = input.build; input.build = false; return b; };
   /** Mouse clicks and number keys, which only matter while building. click: 1 left, 2 right. */
@@ -111,7 +113,7 @@ export function createInput(canvas) {
 
   /** Let go of the mouse and forget anything held down, for when a menu opens. */
   input.release = () => {
-    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.remove = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
+    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.phone = input.remove = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
     walk = look = null; input.stick = { x: 0, y: 0 }; stick.hidden = true;
     if (document.pointerLockElement) document.exitPointerLock();
   };
@@ -124,6 +126,7 @@ export function createInput(canvas) {
     if (e.code === 'KeyE' && !e.repeat) input.use = true;
     if (e.code === 'KeyF' && !e.repeat) input.hitch = true;
     if (e.code === 'KeyQ' && !e.repeat) input.tow = true;
+    if (e.code === 'KeyT' && !e.repeat) input.phone = true;
     if (e.code === 'KeyV' && !e.repeat) input.pick = true;
     if (e.code === 'KeyB' && !e.repeat) input.build = true;
     if (e.code === 'KeyX' && !e.repeat) input.remove = true;
@@ -155,7 +158,7 @@ export function createInput(canvas) {
         stick.hidden = false; stick.style.left = e.clientX + 'px'; stick.style.top = e.clientY + 'px'; knob.style.transform = '';
       } else look ??= { id: e.pointerId, x: e.clientX, y: e.clientY };
     } else if (input.menu) {
-      input.click = 2;                // beside the menu: close it
+      input.click = 2; input.beside = e.button;                // beside the menu: close it
     } else if (!input.locked) {
       input.lock();
     }
@@ -202,6 +205,7 @@ export function createInput(canvas) {
   $('eyes').addEventListener('pointerdown', e => { e.preventDefault(); input.view = true; });
   for (const [id, key] of [['crop', 'grain'], ['seed', 'grist']]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); input.pipes.push(key); });
   $('bag').addEventListener('pointerdown', e => { e.preventDefault(); input.pack = true; });
+  $('call').addEventListener('pointerdown', e => { e.preventDefault(); input.phone = true; });
   $('build').addEventListener('pointerdown', e => { e.preventDefault(); input.build = true; });
   return input;
 }

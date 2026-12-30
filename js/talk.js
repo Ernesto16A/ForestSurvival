@@ -1,6 +1,6 @@
 // What workers say when the player talks to them: what keeps them from their work, or else what they are doing. It only tells, the work
 // itself is on the contract beside the front door.
-import { DINNER, FROM, LATE, REST, UNTIL, UP, WORK } from './workers.js';
+import { DINNER, FROM, LATE, OWED, REST, UNTIL, UP, WORK } from './workers.js';
 import { JOBS, doesOf, gathered } from './jobs.js';
 import { KINDS as MINES, MINE, mineTool, rockOf } from './mines.js';
 import { baseOf, isMass, leftOf, nameOf, namesOf } from './items.js';
@@ -53,6 +53,17 @@ function hunger(workers, w, minutes, time) {
   const where = w.bed.trailer ? 'in the crate on the drawbar' : 'on the floor inside or in a crate by the front door', day = Math.floor(minutes / 1440), wait = w.hunger + REST + 1 - day;
   if (w.hunger >= 0) return `I had nothing to eat after my work, so I can't go on. ${wait > 0 ? `In ${wait === 1 ? 'one day' : `${wait} days`} I need breakfast first` : `I need breakfast first`}, between ${time(UP)} and ${time(FROM)}. Please put food ${where}.`;
   if (!w.job || workers.feeds(w)) return null; if (w.day > w.fed && w.late === w.day) return `There is nothing to eat at home. I did overtime and need breakfast before ${time(FROM)}, or I can't work for ${REST} days. Please put food ${where}.`; return w.day > w.fed && !workers.shift(minutes, w) ? `There is nothing to eat at home. I need dinner before ${time(DINNER)}, or I can't work for ${REST} days. Please put food ${where}.` : `There is no food for my next dinner ${w.bed.trailer ? where : 'at home'} yet${w.bed.trailer ? '' : `. Please put it ${where}`}.`;
+}
+/** What is critical for someone's work: why they stay put, or soon will. What passes by itself, such as an empty mine, isn't. Gives [what it is about, the sentence] for each. */
+export function critical(workers, w, minutes, time) {
+  if (w.coming) return []; const { problem } = workers.homeOf(w.bed), out = [], day = Math.floor(minutes / 1440), on = workers.shift(minutes, w), tool = JOBS[w.job]?.tool; if (problem) return [['home', `I can't work like this. ${problem}.`]]; if (!w.job) return out;
+  if (!workers.willing(w, minutes)) out.push(['pay', `I stopped working. You owe me €${workers.due(w)}.`]); else if (w.owed >= OWED) out.push(['last', `This is my last day without pay. You owe me €${workers.due(w)}.`]);
+  if (w.hunger >= 0) { const wait = w.hunger + REST + 1 - day, soon = wait <= 0 || wait === 1 && minutes % 1440 >= UNTIL; if (!soon || !workers.feeds(w)) out.push([soon ? `breakfast${day + wait}` : 'missed', hunger(workers, w, minutes, time)]); }
+  else if (w.day > w.fed && !workers.feeds(w)) out.push(['food', hunger(workers, w, minutes, time)]);
+  if (tool && baseOf(w.tool?.kind) !== tool && !workers.jobs.toolAt(w.bed, tool)) out.push(['tool', trouble(workers, w, time, on)[0]]);
+  else if (tool) { const best = w.tool ?? workers.jobs.toolAt(w.bed, tool)?.it, spare = workers.jobs.racksOf(w.bed).flatMap(r => r.load).some(it => it !== best && baseOf(it.kind) === tool); if (best && leftOf(best.kind, best.wear) < WORN && !spare) out.push(['worn', `My ${nameOf(best.kind)} is almost broken, and there is no other one on the rack.`]); }
+  if (on && !out.some(([key]) => key !== 'food' && key !== 'last' && key !== 'worn')) { const [no] = trouble(workers, w, time, on); if (no && !/full again|every mine is empty\.|to pick up|put away|no blueprints/i.test(no)) out.push(['work', no]); }
+  return out;
 }
 /** The sentences someone says. minutes: the time, time(minutes): how it is written. */
 export function talk(workers, w, minutes, time) {

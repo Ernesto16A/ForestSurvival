@@ -85,6 +85,13 @@ const bucket = full => {
 };
 KINDS.bucket = { name: 'bucket', color: '#ffffff', low: 0.34, lying: 0, high: 0.36, geo: bucket(false) };
 KINDS.waterbucket = { name: 'bucket of water', names: 'buckets of water', color: '#ffffff', low: 0.34, lying: 0, high: 0.36, geo: bucket(true) };
+// A drinking bottle of clear plastic with a blue cap, empty and with water in it. Like the buckets they are two kinds.
+const flask = full => {
+  const clear = '#dcebf0', wet = '#4f9fc9', round = points => new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), 10), ring = (r, h, y) => { const g = new THREE.CylinderGeometry(r, r, h, 10); g.translate(0, y, 0); return g; };
+  return joinColored([[round([[0, -0.13], [0.042, -0.13], [0.044, -0.12], [0.044, 0.03]]), full ? wet : clear], [round([[0.044, 0.03], [0.04, 0.05], [0.018, 0.088], [0.018, 0.1]]), clear], [ring(0.0475, 0.05, -0.045), full ? '#f4f1e6' : '#c3d6dd'], [ring(0.023, 0.034, 0.113), '#2f6fa8']]);
+};
+KINDS.bottle = { name: 'empty bottle', color: '#ffffff', low: 0.13, lying: 0, high: 0.26, geo: flask(false) };
+KINDS.waterbottle = { name: 'bottle of water', names: 'bottles of water', color: '#ffffff', low: 0.13, lying: 0, high: 0.26, geo: flask(true) };
 // A canister for fuel, held by its handle like the can: a flat red box with a cross pressed into its sides. Its wear is the fuel in it, in litres.
 KINDS.canister = { name: 'canister', water: 20, color: '#ffffff', low: 0.35, lying: 0, high: 0.38, geo: (() => {
   const RED = '#b03c28', DEEP = '#83291b', lean = (s, a) => { const g = new THREE.BoxGeometry(0.012, 0.3, 0.026); g.rotateX(a); g.translate(s * 0.061, -0.2, 0); return g; }, neck = new THREE.CylinderGeometry(0.026, 0.026, 0.06, 8); neck.rotateX(0.5); neck.translate(0, -0.035, 0.115); const cap = new THREE.CylinderGeometry(0.034, 0.034, 0.028, 8); cap.rotateX(0.5); cap.translate(0, -0.006, 0.131);
@@ -269,6 +276,16 @@ KINDS.gunpowder = { name: 'gunpowder', names: 'gunpowder', color: '#ffffff', low
 // A green board with chips and a row of contacts, and a dark frame with a pale pane, which lies on its back.
 KINDS.circuit = { name: 'circuit board', color: '#ffffff', low: 0.025, lying: 0, geo: joinColored([[block(0, -0.012, 0, 0.27, 0.022, 0.2), '#2f7d4f'], [block(0.04, 0.008, -0.02, 0.09, 0.022, 0.08), '#26282d'], [block(-0.08, 0.006, 0.04, 0.06, 0.018, 0.04), '#26282d'], [block(-0.08, 0.005, -0.05, 0.035, 0.016, 0.05), '#c46a3c'], [block(0.105, 0.006, 0.05, 0.03, 0.018, 0.045), '#d9dcd6'], [block(0, 0.001, 0.09, 0.2, 0.012, 0.028), '#e0b64a']]) };
 KINDS.screen = { name: 'screen', color: '#ffffff', low: 0.03, lying: 0, geo: joinColored([[block(0, -0.006, 0, 0.36, 0.04, 0.25), '#2b2f36'], [block(0, 0.016, -0.012, 0.31, 0.012, 0.185), '#9fdcea'], [block(-0.07, 0.0175, -0.04, 0.09, 0.012, 0.05), '#d3f1f6'], [block(0.13, 0.016, 0.104, 0.03, 0.012, 0.012), '#7ddf8a']]) };
+// A laptop, closed. OPEN_LAPTOP: the same one open, in both hands, its screen towards +z. And a smartphone on its back.
+KINDS.laptop = { name: 'laptop', color: '#ffffff', low: 0.018, lying: 0, geo: joinColored([[block(0, -0.008, 0, 0.32, 0.02, 0.22), '#a9b2ba'], [block(0, 0.0095, 0, 0.314, 0.017, 0.214), '#8f99a3'], [block(0, 0.0125, 0, 0.05, 0.017, 0.05), '#e6f5f8']]) };
+export const OPEN_LAPTOP = (() => {
+  const lid = [[block(0, 0.1, 0, 0.32, 0.2, 0.014), '#8f99a3'], [block(0, 0.104, -0.0065, 0.29, 0.165, 0.008), '#1f2a35'], [block(0, 0.113, -0.0085, 0.262, 0.128, 0.008), '#7fcbe0'], [block(-0.05, 0.128, -0.0105, 0.11, 0.05, 0.008), '#e6f5f8'], [block(0.072, 0.108, -0.0105, 0.06, 0.09, 0.008), '#7ddf8a']];
+  for (const [g] of lid) { g.rotateX(0.22); g.translate(0, 0.006, 0.108); }
+  return joinColored([[block(0, 0, 0, 0.32, 0.022, 0.22), '#a9b2ba'], [block(0, 0.0085, 0.028, 0.28, 0.012, 0.1), '#2b2f36'], [block(0, 0.0085, -0.066, 0.1, 0.01, 0.056), '#7c868f'], ...lid]).rotateY(Math.PI);
+})();
+const phone = shell => joinColored([[block(0, 0, 0, 0.1, 0.016, 0.19), shell], [block(0, 0.0055, 0.002, 0.086, 0.012, 0.158), '#7fcbe0'], [block(0, 0.0075, 0.05, 0.066, 0.012, 0.034), '#e6f5f8'], ...[-0.022, 0.022].flatMap((x, i) => [[block(x, 0.0075, 0.004, 0.026, 0.012, 0.026), i ? '#7ddf8a' : '#f0b54a'], [block(x, 0.0075, -0.038, 0.026, 0.012, 0.026), i ? '#e8745a' : '#5b8fd6']])]);
+KINDS.smartphone = { name: 'smartphone', color: '#ffffff', low: 0.008, lying: 0, geo: phone('#2b2f36') };
+KINDS.myphone = { name: 'personal phone', color: '#ffffff', low: 0.008, lying: 0, geo: phone('#c0452c') };      // one the player is logged in on. Its red shell tells it from the others
 KINDS.glass = { name: 'glass', names: 'glass', color: '#ffffff', low: 0.05, lying: 0, geo: joinColored([...[-0.034, 0.002, 0.038].flatMap((y, i) => [[block(0, y, 0, 0.23, 0.018, 0.29), i === 1 ? '#a9d9c8' : '#cdeee0']]), [block(0, 0.002, 0.075, 0.244, 0.098, 0.028), '#b98d5a'], [block(0, 0.002, -0.075, 0.244, 0.098, 0.028), '#b98d5a']]) };
 KINDS.log = { name: 'log', color: '#ffffff', low: 0.15, lying: Math.PI / 2, heavy: true, geo: (() => {
   const end = y => { const g = new THREE.CylinderGeometry(0.135, 0.135, 0.012, 8); g.translate(0, y, 0); return g; };
@@ -460,7 +477,7 @@ const mats = {}; for (const k in KINDS) { mats[k] = material(k); mats[k].color.s
 // A crate holds small things of one kind. Every way it can be filled is a kind of its own, 'crate:stone:5', so that a full one goes wherever an empty one can: into the hands, on the ground, on a cart, in storage and in a save.
 /** How many of a kind a crate holds. Kegs stand in full layers of eight. */
 export const crateRoom = kind => kind === 'gunpowder' ? 16 : 12;
-const FILL = { stone: [3, 2, 0.3, 0.21, 0.145, 0.95], ore: [3, 2, 0.3, 0.21, 0.15, 0.95], copperore: [3, 2, 0.3, 0.21, 0.15, 0.95], zincore: [3, 2, 0.3, 0.21, 0.15, 0.95], sand: [3, 2, 0.3, 0.21, 0.1, 1], zinc: [4, 1, 0.23, 0, 0.092, 1], brass: [4, 1, 0.23, 0, 0.092, 1], coal: [3, 2, 0.3, 0.21, 0.14, 0.95], iron: [4, 1, 0.23, 0, 0.092, 1], copper: [4, 1, 0.23, 0, 0.092, 1], steel: [4, 1, 0.23, 0, 0.092, 1], rubber: [4, 1, 0.225, 0, 0.11, 0.95], glass: [4, 1, 0.235, 0, 0.105, 0.9], plastic: [4, 1, 0.225, 0, 0.105, 0.95], gunpowder: [4, 2, 0.215, 0.2, 0.18, 1, 0], pistolmag: [6, 2, 0.145, 0.2, 0.05, 1, 0], riflemag: [6, 1, 0.145, 0, 0.06, 1, 0], wire: [3, 1, 0.3, 0, 0.09, 1], cable: [3, 1, 0.3, 0, 0.1, 0.95], circuit: [3, 2, 0.3, 0.21, 0.09, 0.95, 0], screen: [2, 1, 0.42, 0, 0.055, 1, 0], turbo: [3, 2, 0.3, 0.21, 0.17, 0.8, 0], wool: [3, 2, 0.3, 0.21, 0.14, 1], meat: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], cooked: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], wheat: [2, 3, 0.45, 0.14, 0.105, 0.85], corn: [2, 3, 0.42, 0.135, 0.1, 0.95], cornseed: [3, 2, 0.3, 0.21, 0.15, 1], carrot: [2, 3, 0.42, 0.135, 0.09, 0.95], potato: [4, 2, 0.215, 0.2, 0.11, 1], berries: [4, 2, 0.215, 0.2, 0.1, 1], baked: [4, 2, 0.215, 0.2, 0.115, 1, 0], egg: [4, 2, 0.21, 0.19, 0.12, 1, 0], friedegg: [3, 1, 0.29, 0, 0.055, 1, 0], arrow: [1, 6, 0, 0.07, 0.05, 1], feather: [4, 2, 0.21, 0.2, 0.045, 0.95, 0], seeds: [3, 2, 0.3, 0.21, 0.15, 1], stick: [1, 4, 0, 0.105, 0.075, 1] };      // how many lie beside each other across and along, how far apart, how thick a layer is, how much smaller they are drawn, and how far each is turned from the one before
+const FILL = { stone: [3, 2, 0.3, 0.21, 0.145, 0.95], ore: [3, 2, 0.3, 0.21, 0.15, 0.95], copperore: [3, 2, 0.3, 0.21, 0.15, 0.95], zincore: [3, 2, 0.3, 0.21, 0.15, 0.95], sand: [3, 2, 0.3, 0.21, 0.1, 1], zinc: [4, 1, 0.23, 0, 0.092, 1], brass: [4, 1, 0.23, 0, 0.092, 1], coal: [3, 2, 0.3, 0.21, 0.14, 0.95], iron: [4, 1, 0.23, 0, 0.092, 1], copper: [4, 1, 0.23, 0, 0.092, 1], steel: [4, 1, 0.23, 0, 0.092, 1], rubber: [4, 1, 0.225, 0, 0.11, 0.95], glass: [4, 1, 0.235, 0, 0.105, 0.9], plastic: [4, 1, 0.225, 0, 0.105, 0.95], gunpowder: [4, 2, 0.215, 0.2, 0.18, 1, 0], pistolmag: [6, 2, 0.145, 0.2, 0.05, 1, 0], riflemag: [6, 1, 0.145, 0, 0.06, 1, 0], bottle: [6, 2, 0.145, 0.2, 0.26, 1, 0], waterbottle: [6, 2, 0.145, 0.2, 0.26, 1, 0], wire: [3, 1, 0.3, 0, 0.09, 1], cable: [3, 1, 0.3, 0, 0.1, 0.95], circuit: [3, 2, 0.3, 0.21, 0.09, 0.95, 0], screen: [2, 1, 0.42, 0, 0.055, 1, 0], laptop: [2, 1, 0.42, 0, 0.044, 1, 0], smartphone: [6, 2, 0.145, 0.21, 0.024, 1, 0], turbo: [3, 2, 0.3, 0.21, 0.17, 0.8, 0], wool: [3, 2, 0.3, 0.21, 0.14, 1], meat: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], cooked: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], wheat: [2, 3, 0.45, 0.14, 0.105, 0.85], corn: [2, 3, 0.42, 0.135, 0.1, 0.95], cornseed: [3, 2, 0.3, 0.21, 0.15, 1], carrot: [2, 3, 0.42, 0.135, 0.09, 0.95], potato: [4, 2, 0.215, 0.2, 0.11, 1], berries: [4, 2, 0.215, 0.2, 0.1, 1], baked: [4, 2, 0.215, 0.2, 0.115, 1, 0], egg: [4, 2, 0.21, 0.19, 0.12, 1, 0], friedegg: [3, 1, 0.29, 0, 0.055, 1, 0], arrow: [1, 6, 0, 0.07, 0.05, 1], feather: [4, 2, 0.21, 0.2, 0.045, 0.95, 0], seeds: [3, 2, 0.3, 0.21, 0.15, 1], stick: [1, 4, 0, 0.105, 0.075, 1] };      // how many lie beside each other across and along, how far apart, how thick a layer is, how much smaller they are drawn, and how far each is turned from the one before
 const slats = cleared([...[-0.455, 0.455].flatMap(x => [-0.21, 0.21].map(z => [block(x, 0, z, 0.05, 0.4, 0.05), '#8c5c30'])), [block(0, -0.185, 0, 0.93, 0.03, 0.44), '#b98a58'],
   ...[-0.125, 0.005, 0.135].flatMap((y, i) => [...[-0.234, 0.234].map(z => [block(0, y, z, 0.98, 0.1, 0.02), i & 1 ? '#c99a5f' : '#d2a76c']), ...[-0.48, 0.48].map(x => [block(x, y, 0, 0.02, 0.1, 0.448), i & 1 ? '#d2a76c' : '#c99a5f'])])]);
 /** What a crate with n things of a kind in it looks like. */
@@ -478,7 +495,7 @@ function crateShape(kind, n) {
 }
 /** Whether a kind is not counted in words: ore, coal, wool, wheat, meat. */
 export function isMass(kind) { return kind === 'ore' || kind === 'copperore' || kind === 'zincore' || kind === 'sand' || kind === 'coal' || kind === 'wool' || kind === 'wheat' || kind === 'corn' || kind === 'berries' || kind === 'meat' || kind === 'cooked' || kind === 'rubber' || kind === 'plastic' || kind === 'glass' || kind === 'gunpowder'; }
-const word = kind => KINDS[kind].name + (isMass(kind) ? '' : 's');
+const word = kind => KINDS[kind].names ?? KINDS[kind].name + (isMass(kind) ? '' : 's');
 for (const kind of [null, ...Object.keys(FILL)]) for (let n = kind ? 1 : 0; n <= (kind ? crateRoom(kind) : 0); n++) {
   let geo = null; const full = kind && `with ${n} ${n === 1 ? KINDS[kind].name : word(kind)}`;
   KINDS[crateOf(kind, n)] = { name: kind ? `crate ${full}` : 'crate', ...(kind && { names: `crates ${full}`, like: 'crate' }), color: '#ffffff', low: 0.2, lying: 0, foot: [0.49, 0.245], high: 0.4, crate: { kind, n }, get geo() { return geo ??= crateShape(kind, n); } };      // the shape is made when it is first seen
@@ -528,6 +545,7 @@ function apart(x, z, turn, o) {
   return Math.min(to(a, c, d), to(b, c, d), to(c, a, b), to(d, a, b));
 }
 
+const POSE = { q: new THREE.Quaternion(), e: new THREE.Euler(), at: new THREE.Vector3(), size: new THREE.Vector3() };
 export class Items {
   constructor(scene, saved) {
     this.group = new THREE.Group(); scene.add(this.group); this.pools = {};
@@ -810,8 +828,14 @@ export class Items {
     if (moved || Math.hypot(pos.x - this.atX, pos.z - this.atZ) > 0.5) { this.atX = pos.x; this.atZ = pos.z; this.close = this.near.map(it => [Math.hypot(it.x - pos.x, it.z - pos.z), it]).filter(c => c[0] < 30).sort((a, b) => a[0] - b[0]).slice(0, 16).map(c => c[1]); }
     setClearings([...wide, ...this.close.map(it => broad(it.kind) && footOf(it.kind)[1] > 0.6 ? { x: it.x, z: it.z, wide: footOf(it.kind)[1] + 0.4 } : it)]);      // a long panel needs more room
   }
+  /** Sets a matrix to how a thing lies on the ground, measured from ox, oz. */
+  poseOf(it, m4, ox = 0, oz = 0, up = 0, scale = 1) {
+    const k = KINDS[it.kind];
+    if (it.lean === undefined) POSE.q.setFromEuler(lie(k, it.turn, POSE.e)); else POSE.q.setFromUnitVectors(POSE.size.set(0, 1, 0), POSE.at.set(-Math.sin(it.turn) * Math.cos(it.lean), Math.sin(it.lean), Math.cos(it.turn) * Math.cos(it.lean)));      // lean: an arrow that sticks in the ground
+    return m4.compose(POSE.at.set(it.x - ox, it.y + (it.lean === undefined ? k.low : -Math.sin(it.lean) * 0.25) + up, it.z - oz), POSE.q, POSE.size.setScalar(scale));
+  }
   refresh() {
-    const { cx, cz, near } = this, m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), at = new THREE.Vector3(), size = new THREE.Vector3(), color = new THREE.Color();
+    const { cx, cz, near } = this, m4 = new THREE.Matrix4(), color = new THREE.Color();
     this.stale = false; near.length = 0; this.group.position.set(cx * SQUARE, 0, cz * SQUARE);
     for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const it of itemsOf(cx + i, cz + j)) if (!this.taken.has(it.id)) { it.y = Math.max(0, groundAt(it.x, it.z)); near.push(it); }      // on a foundation or a raised yard, when there is one now
     for (const it of this.loose) if (Math.hypot(it.x - (cx + 0.5) * SQUARE, it.z - (cz + 0.5) * SQUARE) < SQUARE * 2) near.push(it);
@@ -819,9 +843,7 @@ export class Items {
     for (const it of near) {
       const k = KINDS[it.kind], pool = this.pool(it.kind), on = it === this.target, up = this.falling?.it === it ? this.falling.from * (1 - this.falling.t ** 2) : 0;
       n[it.kind] ??= 0; if (n[it.kind] === pool.instanceMatrix.count) continue;
-      if (it.lean === undefined) q.setFromEuler(lie(k, it.turn, e)); else q.setFromUnitVectors(size.set(0, 1, 0), at.set(-Math.sin(it.turn) * Math.cos(it.lean), Math.sin(it.lean), Math.cos(it.turn) * Math.cos(it.lean)));      // lean: an arrow that sticks in the ground
-      m4.compose(at.set(it.x - cx * SQUARE, it.y + (it.lean === undefined ? k.low : -Math.sin(it.lean) * 0.25) + up, it.z - cz * SQUARE), q, size.setScalar(it.kind === 'backpack' ? 0.001 : on ? 1.12 : 1));      // backpacks are drawn open, see bag.js
-     
+      this.poseOf(it, m4, cx * SQUARE, cz * SQUARE, up, it.kind === 'backpack' ? 0.001 : on ? 1.12 : 1);      // backpacks are drawn open, see bag.js
       pool.setMatrixAt(n[it.kind], m4); color.set(k.color); if (on) color.multiplyScalar(1.9);
       pool.setColorAt(n[it.kind]++, color);
     }

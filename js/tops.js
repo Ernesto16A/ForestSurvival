@@ -6,7 +6,7 @@ import { towering, baseOf, bears, borne, FULL_PILE, fullPile, footOf, handItem, 
 
 export const ROOM = 24, SIZE = { log: 2.6, wheel: 4, engine: 8, beam: 0.625, panel: 2, tank: 4, hitch: 2, pallet: 4, crate: 6, barrel: 3 };       // what fits on a handcart: nine logs fill it, or 24 small things. A pallet of 32 beams takes as much as one of 20 planks
 const sizeOf = kind => SIZE[baseOf(kind)] ?? 1, THICK = 0.32;      // THICK: a log
-const FLAT = { stick: 0.07, stone: 0.15, axe: 0.08, hammer: 0.13, shovel: 0.07, pickaxe: 0.09, ironaxe: 0.08, ironhammer: 0.13, ironshovel: 0.07, ironpickaxe: 0.09, ironhoe: 0.15, steelaxe: 0.08, steelhammer: 0.13, steelshovel: 0.07, steelpickaxe: 0.09, steelhoe: 0.15, sword: 0.06, ironsword: 0.06, steelsword: 0.06, circuit: 0.06, turbo: 0.22, screen: 0.06, can: 0.36, bucket: 0.36, waterbucket: 0.36, canister: 0.36, hose: 0.12, backpack: 0.2, sapling: 0.13, berry: 0.2, ore: 0.17, copperore: 0.17, sand: 0.12, zincore: 0.17, coal: 0.14, wool: 0.17, meat: 0.09, cooked: 0.09, shears: 0.06, hoe: 0.15, wheat: 0.11, seeds: 0.16, corn: 0.1, carrot: 0.09, berries: 0.09, potato: 0.1, baked: 0.11, cornseed: 0.16, egg: 0.11, friedegg: 0.05, feather: 0.04, bow: 0.06, arrow: 0.04, iron: 0.09, copper: 0.09, wire: 0.09, cable: 0.1, steel: 0.09, rubber: 0.1, plastic: 0.1, glass: 0.1, gunpowder: 0.18, plank: 0.05, pistol: 0.06, rifle: 0.06, pistolmag: 0.05, riflemag: 0.06 };           // how thick small things are when they lie on each other
+const FLAT = { stick: 0.07, stone: 0.15, axe: 0.08, hammer: 0.13, shovel: 0.07, pickaxe: 0.09, ironaxe: 0.08, ironhammer: 0.13, ironshovel: 0.07, ironpickaxe: 0.09, ironhoe: 0.15, steelaxe: 0.08, steelhammer: 0.13, steelshovel: 0.07, steelpickaxe: 0.09, steelhoe: 0.15, sword: 0.06, ironsword: 0.06, steelsword: 0.06, circuit: 0.06, turbo: 0.22, screen: 0.06, laptop: 0.045, smartphone: 0.03, myphone: 0.03, can: 0.36, bucket: 0.36, waterbucket: 0.36, bottle: 0.26, waterbottle: 0.26, canister: 0.36, hose: 0.12, backpack: 0.2, sapling: 0.13, berry: 0.2, ore: 0.17, copperore: 0.17, sand: 0.12, zincore: 0.17, coal: 0.14, wool: 0.17, meat: 0.09, cooked: 0.09, shears: 0.06, hoe: 0.15, wheat: 0.11, seeds: 0.16, corn: 0.1, carrot: 0.09, berries: 0.09, potato: 0.1, baked: 0.11, cornseed: 0.16, egg: 0.11, friedegg: 0.05, feather: 0.04, bow: 0.06, arrow: 0.04, iron: 0.09, copper: 0.09, wire: 0.09, cable: 0.1, steel: 0.09, rubber: 0.1, plastic: 0.1, glass: 0.1, gunpowder: 0.18, plank: 0.05, pistol: 0.06, rifle: 0.06, pistolmag: 0.05, riflemag: 0.06 };           // how thick small things are when they lie on each other
 
 /** What may lie on the boards of a flatbed: everything that is big enough. Small things go there in crates, logs on pallets. */
 const NO_LOGS = 'Logs only go on a flatbed on pallets', bulky = kind => isPart(kind) || isLong(kind) || kind === 'backpack';
@@ -22,6 +22,11 @@ export class Tops {
   /** A point in the world. */
   place(c, side, along) { const a = this.along(c), sin = Math.sin(a), cos = Math.cos(a); return { x: c.x + cos * side + sin * along, z: c.z - sin * side + cos * along }; }
   /** Draws what lies on it. The one the crosshair is on is brighter. */
+  /** How a thing on it lies in the world, as a matrix. */
+  poseOf(c, it) {
+    const top = this.topOf(c), e = new THREE.Euler(), low = layDown(it.kind, it.turn, e), m = new THREE.Matrix4().makeRotationFromEuler(e).setPosition(it.x, top.base + it.y + low, it.z + (c.cargo ? 0 : top.mid)), on = c.cargo ?? c.body;
+    on.updateWorldMatrix(true, false); return m.premultiply(on.matrixWorld);
+  }
   heap(c) {
     const { bulk, wide: side, long: half } = this.topOf(c) ?? {};
     if (bulk) { if (c.mound?.group.parent !== c.tub) { c.mound = new Heap(side * 2 + 0.16, half * 2 + 0.1, bulk); c.mound.group.position.set(0, 0.05, half + 0.08); c.tub.add(c.mound.group); } return c.mound.set(c.load[0]?.kind, c.load.length / this.topOf(c).room); }

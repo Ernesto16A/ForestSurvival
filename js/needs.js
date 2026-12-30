@@ -20,7 +20,8 @@ export class Needs {
     this.cause = dry ? 'thirst' : hungry ? 'hunger' : null;
     this.warning = dry ? 'You need water now' : hungry ? 'You are starving' : this.water < 2 ? 'Thirsty' : this.food < 2 ? 'Hungry' : '';
   }
-  drink() { this.water = Math.min(FULL, this.water + 2); }
+  /** A drink from the well, or a whole bottle, which fills up completely. */
+  drink(much = 2) { this.water = Math.min(FULL, this.water + much); }
   eat(food, water = 0) { this.food = Math.min(FULL, this.food + food); this.water = Math.min(FULL, this.water + water); }
   /** After passing out: half of everything. */
   revive() { this.health = this.water = this.food = FULL / 2; this.cause = null; }

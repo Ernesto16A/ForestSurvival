@@ -14,7 +14,7 @@ export const LAMP_PIECES = {
 };
 const LENS = merge([[box(0.3, 0.06, 0.44, 0, 3.583, 0.86), '#ffffff']]), SHINING = new THREE.MeshBasicMaterial({ color: '#fff0c4', toneMapped: false });
 let halo = null;
-function haze() {
+export function haze() {
   if (halo) return halo; const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(255,224,160,.6)'); r.addColorStop(0.3, 'rgba(255,205,130,.16)'); r.addColorStop(1, 'rgba(255,190,110,0)'); g.fillStyle = r; g.fillRect(0, 0, 64, 64);
   return halo = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
@@ -25,19 +25,26 @@ export function dressLamp(o) { o.shine = new THREE.Group(); const lens = new THR
 // ---------- the light in the shader ----------
 // The first four numbers: which way is up as the camera sees it, and how many lamps follow. Then for each: where it is as the camera sees it, and how bright. The array is the same one for every material: three.js only copies plain lists.
 const lit = new Float32Array((MOST + 1) * 4), { lambert } = THREE.ShaderLib;
-lambert.uniforms.uLamps = { value: lit };
-lambert.fragmentShader = `uniform vec4 uLamps[${MOST + 1}];\n` + lambert.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+// The flashlight of the phone: where it is as the camera sees it, and how bright. It shines the way the camera looks.
+const torch = new Float32Array(4), REACH = 34;
+lambert.uniforms.uLamps = { value: lit }; lambert.uniforms.uTorch = { value: torch };
+lambert.fragmentShader = `uniform vec4 uLamps[${MOST + 1}]; uniform vec4 uTorch;\n` + lambert.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
   for (int i = 1; i <= ${MOST}; i++) {
     if (float(i) > uLamps[0].w) break;
     vec3 way = uLamps[i].xyz + vViewPosition; float far = dot(way, way); if (far > ${(FAR * FAR).toFixed(1)}) continue;
     way /= sqrt(far); float edge = 1. - far / ${(FAR * FAR).toFixed(1)};
     reflectedLight.directDiffuse += vec3(1., .78, .47) * uLamps[i].w * edge * edge / (1. + .06 * far) * smoothstep(.12, .6, dot(way, uLamps[0].xyz)) * (.25 + .75 * max(0., dot(way, normal))) * diffuseColor.rgb;
+  }
+  if (uTorch.w > 0.) {
+    vec3 way = uTorch.xyz + vViewPosition; float far = length(way), edge = max(0., 1. - far / ${REACH}.); way /= max(far, .01);
+    reflectedLight.directDiffuse += vec3(.93, .97, 1.) * uTorch.w * edge * edge / (1. + .004 * far * far) * (smoothstep(.8, .93, way.z) + .5 * smoothstep(.95, .995, way.z)) * (.3 + .7 * max(0., dot(way, normal))) * diffuseColor.rgb;
   }`);
 
 const v = new THREE.Vector3(), place = o => v.set(AT[0], AT[1], AT[2]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.turn).add(o.group.position);
 /** Every light pole of the power net. */
 export class Lamps {
-  constructor(power) { this.power = power; this.hour = 12; this.wait = 0; this.list = []; this.near = []; }
+  /** beam: the flashlight, { at: where it is, or null for in front of the camera }, or null when it is off. */
+  constructor(power) { this.beam = null; this.power = power; this.hour = 12; this.wait = 0; this.list = []; this.near = []; }
   get dark() { return this.hour >= FROM || this.hour < TO; }
   /** Why one gives no light, or null. */
   lacks(o) { return !this.power.gensOf(o).length ? 'it needs a cable from a generator' : o.lit ? null : this.power.lacks(o); }
@@ -52,6 +59,8 @@ export class Lamps {
   }
   /** Hands the lights to the shader, right before everything is drawn. */
   show(camera) {
+    const { beam } = this; torch[3] = 0;
+    if (beam) { const h = this.hour, day = Math.min(1, Math.max(0, Math.min(h - 5.5, 19.5 - h) / 1.5)); if (beam.at) { camera.updateMatrixWorld(); v.copy(beam.at).applyMatrix4(camera.matrixWorldInverse); } else v.set(0.22, -0.2, -0.3); v.toArray(torch); torch[3] = 1.7 - 1.2 * day; }
     let n = 0; for (const o of this.list) { const w = o.bright * o.share; if (!w || n === MOST || !this.power.list.includes(o)) continue; if (!n) camera.updateMatrixWorld(); n++; place(o).applyMatrix4(camera.matrixWorldInverse).toArray(lit, n * 4); lit[n * 4 + 3] = w * 1.5; }
     if (n) v.set(0, 1, 0).transformDirection(camera.matrixWorldInverse).toArray(lit, 0); lit[3] = n;
   }

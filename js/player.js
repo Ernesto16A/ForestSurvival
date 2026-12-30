@@ -1,6 +1,6 @@
 // The courier: body, animation and movement.
 import * as THREE from 'three';
-import { drawnBow, nock, inBarrel, baseOf, handItem, isBoth, isPart, isTool, KINDS } from './items.js';
+import { OPEN_LAPTOP, drawnBow, nock, inBarrel, baseOf, handItem, isBoth, isPart, isTool, KINDS } from './items.js';
 import { TALL, aloft, bedUnder, groundAt, houseCollide, obstaclesNear, solids } from './world.js';
 import { rampUnder } from './ramps.js';
 
@@ -284,7 +284,7 @@ export class Player {
       const n = held[h] === 'plank' ? held.n ?? 1 : 1; if ((this.hands[h]?.kind ?? null) === held[h] && (!held[h] || this.hands[h].n === n)) continue;
       this.hands[h]?.mesh.removeFromParent(); this.hands[h] = null;
       if (!held[h]) continue;
-      const mesh = n > 1 ? pileOf(n) : handItem(held[h]); mesh.position.set(0, held[h] === 'stone' || held[h].endsWith('ore') || held[h] === 'coal' || held[h] === 'sand' || held[h] === 'wool' ? -0.31 : held[h] === 'meat' || held[h] === 'egg' || held[h] === 'feather' || held[h] === 'potato' || held[h] === 'berries' || held[h] === 'baked' || held[h] === 'friedegg' || held[h] === 'cooked' || held[h] === 'iron' || held[h] === 'copper' || held[h] === 'zinc' || held[h] === 'brass' || held[h] === 'wire' || held[h] === 'cable' || held[h] === 'circuit' || held[h] === 'screen' || held[h] === 'turbo' || held[h] === 'hose' || held[h] === 'steel' || baseOf(held[h]).endsWith('mag') ? -0.3 : -0.265, 0.03);
+      const mesh = n > 1 ? pileOf(n) : handItem(held[h]); mesh.position.set(0, held[h] === 'stone' || held[h].endsWith('ore') || held[h] === 'coal' || held[h] === 'sand' || held[h] === 'wool' ? -0.31 : held[h] === 'meat' || held[h] === 'egg' || held[h] === 'feather' || held[h] === 'potato' || held[h] === 'berries' || held[h] === 'baked' || held[h] === 'friedegg' || held[h] === 'cooked' || held[h] === 'iron' || held[h] === 'copper' || held[h] === 'zinc' || held[h] === 'brass' || held[h] === 'wire' || held[h] === 'cable' || held[h] === 'circuit' || held[h] === 'screen' || held[h] === 'laptop' || held[h].endsWith('phone') || held[h] === 'turbo' || held[h] === 'hose' || held[h] === 'steel' || held[h].endsWith('bottle') || baseOf(held[h]).endsWith('mag') ? -0.3 : -0.265, 0.03);
       if (held[h] === 'log') { mesh.rotation.set(0, 0, Math.PI / 2); mesh.position.set(0, 0.2, 0.4); this.body.chest.add(mesh); } else if (held[h] === 'plank') { mesh.rotation.set(-Math.PI / 2 + 0.12, 0, Math.PI / 2, 'YXZ'); mesh.position.set(0, 0.15, 0.4); this.body.chest.add(mesh); } else if (held[h].endsWith('side')) { mesh.rotation.set(0, 0, Math.PI / 2); mesh.position.set(-0.34, 0.02, 0.3); this.body.chest.add(mesh); } else if (isPart(held[h])) {      // a long panel is carried along the side, pointing ahead
          const [x, y, z] = CARRIED[baseOf(held[h])]; if (held[h].endsWith('end')) mesh.rotation.set(Math.PI / 2 - 0.2, Math.PI / 2, 0); else mesh.rotation.set(0.12, ['beam', 'panel', 'tank', 'pallet'].includes(baseOf(held[h])) ? Math.PI / 2 : 0, 0); mesh.position.set(x, y, z); this.body.chest.add(mesh); } else this.body.limbs[h].fore.add(mesh); this.hands[h] = { kind: held[h], n, mesh, raise: 0 };
     }
@@ -366,7 +366,7 @@ export class Player {
       const h = this.hands[name], up = this.headless ? 1 : 0, r = h ? h.raise = ease(h.raise, 1, 10, dt) : 0;
       l.arm.position.y = 0.45 + 0.09 * r * up; l.arm.position.z = 0.13 * r * up;
       if (!h) continue;
-      h.mesh.visible = true; if (KINDS[h.kind]?.gun) { h.mesh.rotation.x = up ? 3.27 : 3.35; h.mesh.scale.setScalar(up ? 0.72 : 1); } else if (isTool(h.kind)) { const spade = baseOf(h.kind) === 'shovel'; h.mesh.rotation.x = spade ? up ? 2.1 : 1.9 : up ? 1.75 : 1.15; h.mesh.scale.setScalar(up ? spade ? 0.62 : 0.8 : 1); } else if (h.kind === 'sapling' || h.kind === 'berry' || h.kind === 'arrow' || h.kind === 'wheat' || h.kind === 'corn' || h.kind === 'carrot') { h.mesh.rotation.x = up ? 1.75 : 1.5; h.mesh.scale.setScalar(up ? 0.55 : 1); } else if (h.kind === 'bucket' || h.kind === 'waterbucket') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.62 : 0.9); } else if (h.kind === 'can' || h.kind === 'canister') { h.mesh.rotation.x = (up ? 1.7 : 1.5) + Math.sin(Math.min(1, this.pouring) * Math.PI) * 0.75; h.mesh.scale.setScalar(up ? 0.6 : 0.85); } else if (h.kind === 'seeds' || h.kind === 'cornseed' || h.kind === 'potato' || h.kind === 'berries' || h.kind === 'baked') h.mesh.scale.setScalar(up ? 0.6 : 0.85);
+      h.mesh.visible = true; if (KINDS[h.kind]?.gun) { h.mesh.rotation.x = up ? 3.27 : 3.35; h.mesh.scale.setScalar(up ? 0.72 : 1); } else if (isTool(h.kind)) { const spade = baseOf(h.kind) === 'shovel'; h.mesh.rotation.x = spade ? up ? 2.1 : 1.9 : up ? 1.75 : 1.15; h.mesh.scale.setScalar(up ? spade ? 0.62 : 0.8 : 1); } else if (h.kind === 'sapling' || h.kind === 'berry' || h.kind === 'arrow' || h.kind === 'wheat' || h.kind === 'corn' || h.kind === 'carrot') { h.mesh.rotation.x = up ? 1.75 : 1.5; h.mesh.scale.setScalar(up ? 0.55 : 1); } else if (h.kind === 'bottle' || h.kind === 'waterbottle') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.75 : 1); } else if (h.kind === 'bucket' || h.kind === 'waterbucket') { h.mesh.rotation.x = up ? 1.7 : 1.5; h.mesh.scale.setScalar(up ? 0.62 : 0.9); } else if (h.kind === 'can' || h.kind === 'canister') { h.mesh.rotation.x = (up ? 1.7 : 1.5) + Math.sin(Math.min(1, this.pouring) * Math.PI) * 0.75; h.mesh.scale.setScalar(up ? 0.6 : 0.85); } else if (h.kind === 'seeds' || h.kind === 'cornseed' || h.kind === 'potato' || h.kind === 'berries' || h.kind === 'baked') h.mesh.scale.setScalar(up ? 0.6 : 0.85);
       l.arm.rotation.x = mix(l.arm.rotation.x, (up ? -1.2 : -0.45) + Math.sin(p) * l.s * 0.07 * go, r); l.arm.rotation.y *= 1 - r; l.arm.rotation.z = mix(l.arm.rotation.z, l.s * 0.05, r);
       l.fore.rotation.x = mix(l.fore.rotation.x, up ? -0.5 : -1.05, r);
     }
@@ -405,6 +405,12 @@ export class Player {
     if (this.crank) b.chest.rotation.x += (0.3 + (1 - this.crank.up) * 0.26) * (this.headless ? 0.25 : 1);      // in first person the chest would be in the way
     this.object.position.copy(this.pos); this.object.rotation.y = this.facing;
     if (this.crank) this.reachFor(b.limbs[this.crank.hand], this.crank.at);
+    if (this.typing) { for (const h of Object.values(this.hands)) if (h) h.mesh.visible = false; this.typing.visible = !this.headless; this.typing.updateWorldMatrix(true, false); for (const l of Object.values(b.limbs)) this.reachFor(l, this.typing.localToWorld(new THREE.Vector3(-l.s * 0.15, -0.01, 0.05))); }
+  }
+  /** Holds the laptop open in front, with both hands, or closes it. */
+  useLaptop(on) {
+    if (on && !this.typing) { this.typing = new THREE.Mesh(OPEN_LAPTOP, handItem('laptop').material); this.typing.castShadow = true; this.typing.position.set(0, 0.14, 0.4); this.typing.rotation.set(0.12, Math.PI, 0); this.body.chest.add(this.typing); }
+    else if (!on && this.typing) { this.typing.removeFromParent(); this.typing = null; }
   }
   /** Stretches an arm so that its hand is at a place in the world. */
   reachFor(l, at, wide = 0.215) {

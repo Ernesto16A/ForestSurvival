@@ -43,7 +43,7 @@ export class Workers {
     for (const bed of this.berths) if (bed.hired) { const w = this.make(bed); if (w.coming) continue; const on = this.shift(minutes, w) && this.willing(w, minutes) && this.fit(w, minutes) && WORK[w.job] && w.hall && this.homeOf(bed).hires; if (on || w.hands && w.hall) this.arrive(w); }
   }
   make(bed) {
-    const { name, coat, at, hands = null, job = 'all', paid = true, from, tool = null, out, owed = 0, day = -1, over = 0, extra = -1, late = -1, items = null, unit = null, fed = day, hunger = -1 } = bed.hired, body = new Player(bed.x, bed.z, { coat: COATS[coat % COATS.length], hat: '#e0b23a' }), w = { name, bed, body, hands, job, items, paid, owed, day, over, extra, late, fed, hunger, meal: null, told: false, coming: !!from, hall: null, steps: [], where: 'home', tool: tool && { ...tool }, claim: [], task: null, still: 0, thought: 0, unit: unit && this.halls.list.find(h => h.plan.unit && Math.hypot(h.x - unit[0], h.z - unit[1]) < 1) || null };      // unit: the machine someone runs. fed: the last day of work they had dinner for, in older games the last one there was, hunger: the day they had none, or -1, meal: what they are eating
+    const { name, coat, at, hands = null, job = 'all', paid = true, from, tool = null, out, owed = 0, day = -1, over = 0, extra = -1, late = -1, items = null, unit = null, fed = day, hunger = -1, phone = false, mail = [] } = bed.hired, body = new Player(bed.x, bed.z, { coat: COATS[coat % COATS.length], hat: '#e0b23a' }), w = { name, bed, body, hands, job, items, paid, owed, day, over, extra, late, fed, hunger, phone, mail: mail.map(([key, at, seen]) => ({ key, at, seen: !!seen, told: true, text: null })), meal: null, told: false, coming: !!from, hall: null, steps: [], where: 'home', tool: tool && { ...tool }, claim: [], task: null, still: 0, thought: 0, unit: unit && this.halls.list.find(h => h.plan.unit && Math.hypot(h.x - unit[0], h.z - unit[1]) < 1) || null };      // unit: the machine someone runs. fed: the last day of work they had dinner for, in older games the last one there was, hunger: the day they had none, or -1, meal: what they are eating
     w.hall = this.halls.list.find(h => at && Math.hypot(h.x - at[0], h.z - at[1]) < 1) ?? (WORK[job] && this.places(bed)[0]) ?? null; if (!WORK[job]) w.hall = null;
     Object.assign(body.pos, from ? { x: from[0], z: from[1] } : out ? { x: out[0], z: out[1] } : this.bedside(bed)); if (out) w.where = 'field'; body.pos.y = groundAt(body.pos.x, body.pos.z); body.facing = from ? Math.atan2(bed.x - from[0], bed.z - from[1]) : bed.turn; this.scene.add(body.object); this.list.push(w); this.grip(w); if (from) this.toPorch(w); if (bed.trailer) bed.inside = w.where === 'home'; return w;
   }
@@ -103,10 +103,10 @@ export class Workers {
   count(w, minutes) {
     const day = Math.floor(minutes / 1440); if (!w.job || w.coming || !this.shift(minutes, w)) return;
     const late = minutes % 1440 >= UNTIL; if ((late ? w.late : w.day) === day || !this.fit(w, minutes)) return;
-    if (!this.willing(w, minutes)) { if (!w.told) { w.told = true; this.news(`${w.name} stopped working. Pay the €${this.due(w)} you owe at the house`); } return; }
+    if (!this.willing(w, minutes)) { if (!w.told) { w.told = true; if (!this.texts(w)) this.news(`${w.name} stopped working. Pay the €${this.due(w)} you owe at the house`); } return; }
     if (w.where !== 'hall' && w.where !== 'field' && !(w.where === 'out' && w.to === 'work')) return;
     if (late) { w.late = day; w.over++; return; }
-    w.day = day; if (++w.owed === OWED) this.news(`${w.name} works the last day without pay. You owe €${this.due(w)}`);
+    w.day = day; if (++w.owed === OWED && !this.texts(w)) this.news(`${w.name} works the last day without pay. You owe €${this.due(w)}`);
   }
   /** Pays for as many days as the money is enough for, and then for overtime. Gives how much it is. */
   settle(w, money) { const days = Math.min(w.owed, Math.floor(money / PAY)); w.owed -= days; if (days) w.told = false; const over = w.owed ? 0 : Math.min(w.over, Math.floor((money - days * PAY) / EXTRA)); w.over -= over; w.thought = 0; return days * PAY + over * EXTRA; }
@@ -120,7 +120,7 @@ export class Workers {
   empty(w) { if (w.hands) for (let n = w.hands[1]; n > 0; n--) this.drop(w.hands[0], w.body.pos, n); w.hands = w.task = null; this.grip(w); }
   /** After a night that was slept through everyone starts the day at home. */
   wake() { for (const w of this.list) { w.meal = null; if (w.hands) this.empty(w); w.steps = []; w.claim = []; w.coming = false; w.where = 'home'; Object.assign(w.body.pos, this.bedside(w.bed)); w.body.pos.y = groundAt(w.body.pos.x, w.body.pos.z); this.grip(w); } }
-  save() { for (const w of this.list) w.bed.hired = { name: w.name, coat: w.bed.hired.coat, job: w.job, ...(w.items && { items: w.items }), ...(w.unit && { unit: [w.unit.x, w.unit.z] }), paid: w.paid, fed: w.fed, ...(w.hunger >= 0 && { hunger: w.hunger }), ...(w.owed && { owed: w.owed }), ...(w.day >= 0 && { day: w.day }), ...(w.over && { over: w.over }), ...(w.extra >= 0 && { extra: w.extra }), ...(w.late >= 0 && { late: w.late }), ...(w.coming && { from: [w.body.pos.x, w.body.pos.z] }), ...(w.hall && { at: [w.hall.x, w.hall.z] }), ...(w.hands && { hands: w.hands }), ...(w.tool && { tool: w.tool }), ...(w.where === 'field' && !this.houses.homeAt(w.body.pos.x, w.body.pos.z) && { out: [w.body.pos.x, w.body.pos.z] }) }; }
+  save() { for (const w of this.list) w.bed.hired = { name: w.name, coat: w.bed.hired.coat, job: w.job, ...(w.items && { items: w.items }), ...(w.unit && { unit: [w.unit.x, w.unit.z] }), paid: w.paid, fed: w.fed, ...(w.phone && { phone: true }), ...(w.mail.some(m => m.at !== null) && { mail: w.mail.filter(m => m.at !== null).map(m => [m.key, m.at, m.seen ? 1 : 0]) }), ...(w.hunger >= 0 && { hunger: w.hunger }), ...(w.owed && { owed: w.owed }), ...(w.day >= 0 && { day: w.day }), ...(w.over && { over: w.over }), ...(w.extra >= 0 && { extra: w.extra }), ...(w.late >= 0 && { late: w.late }), ...(w.coming && { from: [w.body.pos.x, w.body.pos.z] }), ...(w.hall && { at: [w.hall.x, w.hall.z] }), ...(w.hands && { hands: w.hands }), ...(w.tool && { tool: w.tool }), ...(w.where === 'field' && !this.houses.homeAt(w.body.pos.x, w.body.pos.z) && { out: [w.body.pos.x, w.body.pos.z] }) }; }
   /** What is seen in the hands. The tool is only out while someone works with it and carries nothing. */
   grip(w) { const [kind, n] = w.meal ? [w.meal, 1] : w.hands ?? []; w.body.hold({ R: kind ?? (w.where === 'field' && w.tool?.kind || null), L: kind && !isBoth(kind) && n > 1 ? kind : null, n: n ?? 1 }); }
 
@@ -215,18 +215,20 @@ export class Workers {
     const at = this.jobs.near(w, first, 0.7), { spot } = w; w.steps = [...(at ? [at] : []), { face: { x: first.x, z: first.z }, wait: 0.6, then: take }, over, { x: spot.x, z: spot.z }]; return true;
   }
   /** Dinner for everyone who worked, or breakfast the next morning after overtime, and breakfast for those who missed a meal. The clock may have jumped since the last time, over a night or by a command. */
+  /** Whether what is wrong with someone reaches the player as a message on the phone anyway, see mailStep in main.js. */
+  texts(w) { return w.phone && !!this.carries?.(); }
   meals(minutes) {
     const was = this.served ?? minutes, fresh = this.served === null, day = Math.floor(minutes / 1440), short = [], early = [], gone = [], starved = [], none = [], back = []; this.served = minutes;
     for (const w of this.list) {
       if (w.coming) continue; const free = !w.steps.length && (w.where === 'porch' || w.where === 'home');
       if (w.hunger >= 0) {
         const open = day * 1440 + UP, shut = day * 1440 + FROM; if (day <= w.hunger + REST || minutes < open) continue; const last = minutes >= shut - 2;
-        if ((minutes < shut || was < shut) && (free || last) && this.eat(w, () => { w.hunger = -1; w.thought = 0; }, last)) back.push(w.name); else if (minutes >= shut && w.skipped !== day) { w.skipped = day; if (!fresh) none.push(w.name); }
+        if ((minutes < shut || was < shut) && (free || last) && this.eat(w, () => { w.hunger = -1; w.thought = 0; }, last)) back.push(w.name); else if (minutes >= shut && w.skipped !== day) { w.skipped = day; if (!fresh && !this.texts(w)) none.push(w.name); }
       } else if (w.day > w.fed) {
         const { day: worked } = w, over = w.late === worked, next = (worked + 1) * 1440, end = over ? next + UP : worked * 1440 + (w.extra === worked ? LATE : UNTIL), shut = over ? next + FROM : worked * 1440 + DINNER, late = minutes >= shut;
         if (minutes < end && !(over && minutes >= worked * 1440 + LATE)) continue; const last = minutes >= shut - 2;      // last: the last moment for it, before the work of the next day could begin
         if (this.feeds(w)) { if (minutes >= end && (free || last)) this.eat(w, () => { w.fed = worked; w.thought = 0; }, last); }
-        else if (late) { w.hunger = w.fed = worked; w.thought = 0; (over ? starved : gone).push(w.name); } else if (w.asked !== worked) { w.asked = worked; (over ? early : short).push(w.name); }
+        else if (late) { w.hunger = w.fed = worked; w.thought = 0; if (!this.texts(w)) (over ? starved : gone).push(w.name); } else if (w.asked !== worked) { w.asked = worked; if (!this.texts(w)) (over ? early : short).push(w.name); }
       }
     }
     const who = all => all.length > 4 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0], many = all => all.length > 1;

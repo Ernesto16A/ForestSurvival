@@ -81,13 +81,27 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 #chat p{width:fit-content;max-width:100%;margin:0 0 4px;padding:5px 12px;background:#f6e7c4;border-radius:4px;font-size:16px;line-height:1.35;overflow-wrap:anywhere;transition:opacity .5s,visibility .5s}#chat .game{background:#2b2114;color:#f6e7c4}#chat:not(.open) .old{opacity:0;visibility:hidden}
 #chat input{width:100%;height:46px;padding:0 14px;border:0;border-radius:4px;background:#f6e7c4;color:#2b2114;box-shadow:inset 0 0 0 2px #b23a22;font:500 17px/1 Barlow,system-ui,sans-serif;cursor:text;outline:none}#chat input::placeholder{color:#75674b}
 @media(hover:none) and (pointer:coarse){#chat{bottom:auto;top:116px}#chat p:nth-last-child(n+5){display:none}}
-#talk{position:fixed;right:170px;top:72px;width:44px;min-height:44px;padding:0;display:grid;place-items:center}#bag{position:fixed;right:170px;top:122px;width:44px;min-height:44px;padding:0;display:grid;place-items:center}#bag svg{width:26px;height:26px;fill:#fff6e2}@media(max-height:520px){#bag{top:118px}}#talk svg{width:24px;height:24px;fill:#fff6e2}@media(max-height:520px){#talk{top:68px}}
+#talk{position:fixed;right:170px;top:72px;width:44px;min-height:44px;padding:0;display:grid;place-items:center}#bag{position:fixed;right:170px;top:122px;width:44px;min-height:44px;padding:0;display:grid;place-items:center}#bag svg+svg,#bag.flask svg{display:none}#bag.flask svg+svg{display:block}#bag svg{width:26px;height:26px;fill:#fff6e2}@media(max-height:520px){#bag{top:118px}}#talk svg{width:24px;height:24px;fill:#fff6e2}@media(max-height:520px){#talk{top:68px}}
 #stick{position:fixed;width:120px;height:120px;margin:-60px;border:3px solid #f6e7c4;border-radius:50%;pointer-events:none}
 #stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:#f6e7c4}
 #mini{position:fixed;inset:auto 16px 16px auto;width:176px;height:176px;border-radius:50%;pointer-events:none;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 @media(max-width:900px){#mini{bottom:124px}}
 @media(hover:none) and (pointer:coarse){#map h2{display:none}#mini{inset:184px 16px auto auto;width:96px;height:96px;pointer-events:auto}#prompt{max-width:calc(100vw - 144px)!important}}
 @media(hover:none) and (pointer:coarse) and (max-height:520px){#mini{inset:12px 220px auto auto}}
+#call{position:fixed;right:222px;top:122px;width:44px;min-height:44px;padding:0;display:grid;place-items:center}#call svg{width:26px;height:26px;fill:#fff6e2}#call[hidden]{display:none}@media(max-height:520px){#call{top:118px}}
+#phone{position:fixed;right:24px;bottom:20px;z-index:5;transition:opacity .15s,transform .15s,visibility .15s}#phone.off{transform:translateY(24px)}#phone .shell{width:300px;height:min(560px,calc(100vh - 150px));display:flex;flex-direction:column;padding:12px 10px;background:#2b2f36;border-radius:26px;box-shadow:inset 0 0 0 3px #c0452c}
+#phone .top{display:flex;justify-content:space-between;padding:2px 12px 8px;color:#fff6e2;font:700 19px/1.1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#phone .page{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px;background:#f6e7c4;border-radius:8px;color:#2b2114}#phone p{margin:0 0 12px}#phone .small{margin-top:12px;font-size:16px;line-height:1.35}
+#phone .app{display:flex;align-items:center;gap:10px;width:100%;min-height:58px;margin-bottom:8px;padding:0 14px;background:#ead7a9;color:#2b2114;text-align:left}#phone .app:hover{background:#2b2114;color:#f6e7c4}#phone .app .key{opacity:.65}#phone .app small{margin-left:auto;font:500 16px/1.1 Barlow,sans-serif}#phone .log{width:100%}#phone .app.on{background:#b23a22;color:#fff6e2}#phone .app:disabled{opacity:.55}#phone .mail{padding:0 0 10px;margin-bottom:10px;border-bottom:1px solid #d9c69b}#phone .mail b{font:700 20px/1.1 "Barlow Condensed",sans-serif}#phone .mail small{float:right;font-size:15px}#phone .mail p{margin:4px 0 0;font-size:16px;line-height:1.35}#phone .mail.fresh{border-left:4px solid #b23a22;padding-left:10px}#call.new::after{content:"";position:absolute;right:-5px;top:-5px;width:14px;height:14px;border-radius:50%;background:#f0b429}
+#phone .contact{display:grid;grid-template-columns:40px 1fr;column-gap:10px;padding:8px 0;border-bottom:1px solid #d9c69b}#phone .contact i{grid-row:span 2;display:grid;place-items:center;width:40px;height:40px;background:#2c7391;color:#fff6e2;border-radius:50%;font:700 22px/1 "Barlow Condensed",sans-serif}#phone .contact b{font:700 20px/1.1 "Barlow Condensed",sans-serif}#phone .contact span{font-size:15px;line-height:1.25}
+#phone .foot{display:flex;gap:6px;padding-top:8px}#phone .foot button{flex:1;min-height:44px;padding:0 4px;font-size:18px;background:#4a515b;white-space:nowrap}#phone .foot button:hover{background:#b23a22}#phone .foot button[hidden]{display:none}#phone .foot b{opacity:.65}
+@media(hover:none) and (pointer:coarse){#phone{inset:0;display:grid;place-items:center;background:#2b211455}#phone .shell{height:min(560px,calc(100dvh - 24px))}#phone .app .key{display:none}}
+#laptop{position:fixed;inset:0;z-index:6;display:grid;place-items:center;align-content:center;background:#2b211455;transition:opacity .15s,visibility .15s}#laptop .lid{width:min(900px,94vw,118vh);aspect-ratio:16/10;padding:clamp(8px,1.6vmin,16px);background:#1f2a35;border-radius:14px 14px 0 0;box-shadow:inset 0 0 0 3px #8f99a3}@media(max-width:600px){#laptop .lid{aspect-ratio:4/5}}
+#laptop .view{height:100%;display:flex;flex-direction:column;background:#2c7391;color:#fff6e2;border-radius:4px;overflow:hidden}#laptop .bar{display:flex;align-items:center;gap:16px;padding:8px 8px 8px 16px;background:#1f2a35;font:700 20px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#laptop .bar span{white-space:nowrap}#laptop .bar .close{margin-left:auto;min-height:44px;padding:0 16px;font-size:19px}
+#laptop [hidden]{display:none}#laptop .desk{flex:1;display:grid;place-content:center;justify-items:center;text-align:center;padding:16px}#laptop .time{font:700 clamp(56px,14vmin,110px)/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}#laptop .desk p{margin:12px 0 0;min-height:3em;color:#fff6e2;max-width:26em}#laptop .programs{display:flex;gap:16px;margin-top:clamp(10px,3vh,28px)}#laptop .programs button{display:grid;justify-items:center;gap:6px;min-width:150px;padding:14px 16px;background:#1f2a35;font-size:22px}#laptop .programs button:hover{background:#b23a22}#laptop .programs svg{width:44px;height:44px;fill:#f0c46a}#laptop .programs small{font:500 16px/1.1 Barlow,sans-serif;color:#d9ecf1}#laptop .programs .key{opacity:.65;margin-right:8px}
+#laptop .bar .back{min-height:44px;padding:0 16px;font-size:19px;background:#5b6b78}@media(hover:hover){#laptop .bar .back{display:none}}@media(hover:none) and (pointer:coarse){#laptop .programs .key{display:none}}
+#laptop .run{flex:1;min-height:0;display:flex}
+#laptop .deck{width:min(1010px,99vw,132vh);height:clamp(16px,3vh,26px);background:linear-gradient(#c3cad0,#8f99a3);border-radius:0 0 16px 16px}
+@media(max-width:600px){#laptop .lid{aspect-ratio:auto;height:min(78dvh,680px)}}@media(max-height:520px){#laptop .lid{aspect-ratio:auto;width:min(94vw,900px);height:86vh}#laptop .desk .time{font-size:40px}#laptop .desk p{min-height:0}}
 #map{position:fixed;inset:0;z-index:6;background:#c4be78}#map canvas{cursor:grab}#map canvas:active{cursor:grabbing}
 #map h2,#map .hint,#map .scale{position:absolute;margin:0;padding:8px 14px;background:#f6e7c4;border-radius:4px;pointer-events:none}#map h2{left:16px;top:16px;font-size:26px;line-height:1}
 #map .tools{position:absolute;right:16px;top:16px;display:flex;gap:8px}#map button{min-height:44px;min-width:44px;padding:0 16px}#map .in,#map .out{font-size:28px;padding:0}#map .tools button:not(.close){background:#2b2114}#map .tools .on{box-shadow:inset 0 0 0 3px #f6e7c4}
@@ -100,6 +114,9 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 #map .scale{left:16px;bottom:16px;font:700 18px/1 "Barlow Condensed",sans-serif}#map .scale i{display:block;height:5px;margin-bottom:6px;background:#2b2114}
 .off{opacity:0;visibility:hidden;pointer-events:none}[hidden]{display:none!important}
 .touch{display:none}
+#plans.inside.inside{color:#2b2114;position:static;transform:none;width:100%;height:100%;max-height:none;box-sizing:border-box;display:flex;flex-direction:column;padding:clamp(8px,1.6vh,16px) 16px;border-radius:0;overflow:hidden}#plans.inside.inside h2{flex:none;font-size:26px;margin-bottom:8px}
+#plans.inside.inside #plans-list{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(5,minmax(0,1fr));grid-auto-flow:column;gap:6px 12px}#plans.inside.inside #plans-list button{min-height:0;height:auto;max-height:64px;margin:0}#plans.inside.inside #plans-note{flex:none;height:48px;margin:8px 0 0;overflow:hidden;font-size:16px;line-height:22px}#plans.inside.inside #plans-keys{flex:none;margin-top:6px}
+@media(max-width:600px){#plans.inside.inside #plans-list{grid-template-columns:1fr;grid-template-rows:repeat(10,minmax(0,1fr));gap:4px}#plans.inside.inside{padding:8px 10px}}@media(max-height:520px){#plans.inside.inside h2{font-size:20px;margin-bottom:4px}#plans.inside.inside #plans-note{height:22px;margin-top:4px}}
 @media(hover:none) and (pointer:coarse){#plans{bottom:auto;top:216px}.touch{display:grid}.keys{display:none!important}}
 @media(max-width:360px){#day{display:none}}
 @media(max-height:520px){.panel{padding:14px 18px;--b:12px}h1,h2{font-size:28px;margin-bottom:6px}dl{margin-bottom:10px;gap:0 14px}}
@@ -151,6 +168,7 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
       <div><dt>Enter</dt><dd>Chat and commands</dd></div>
       <div><dt>V</dt><dd>Select a vehicle or trailer</dd></div>
       <div><dt>Q</dt><dd>Hitch and unhitch</dd></div>
+      <div><dt>T</dt><dd>Your phone</dd></div>
       <div><dt>Middle click</dt><dd>First or third person</dd></div>
       <div><dt>Esc or P</dt><dd>Menu</dd></div>
     </dl>
@@ -185,6 +203,14 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 </section>
 <div id="way" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l7.500 19L12 16.500 4.500 21z"/></svg><span></span></div>
 <canvas id="mini" hidden role="img" aria-label="Mini-map"></canvas>
+<section id="phone" class="off" role="dialog" aria-label="Your phone">
+  <div class="shell"><div class="top"><span class="name"></span><span class="now"></span></div><div class="page"></div><div class="foot"><button class="home" type="button"><b class="keys">Esc</b> <span>Close</span></button><button class="pocket" type="button"><b class="keys">T</b> Pocket</button><button class="keep" type="button">In hand</button></div></div>
+</section>
+<button id="call" aria-label="Phone" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zM8 5v12h8V5zM11 18.500v1.500h2v-1.500z"/></svg></button>
+<section id="laptop" class="off" role="dialog" aria-label="Laptop">
+  <div class="lid"><div class="view"><div class="bar"><button class="back" type="button" hidden>Back</button><span class="day"></span><span class="money"></span><button class="close" type="button">Close</button></div><div class="desk"><div class="time"></div><div class="programs"></div><p class="note" role="status"></p></div><div class="run" hidden></div></div></div>
+  <div class="deck" aria-hidden="true"></div>
+</section>
 <section id="map" class="off" role="dialog" aria-label="Map">
   <canvas></canvas>
   <h2>Map</h2>
@@ -203,7 +229,7 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
 <button id="hitch" hidden>Hitch</button>
 <button id="build" hidden>Build</button>
 <div id="pipes" hidden><button id="crop" aria-pressed="false">Crop pipe</button><button id="seed" aria-pressed="false">Seed pipe</button></div>
-<button id="bag" aria-label="Backpack" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M9 4a3 3 0 0 1 6 0v1a5 5 0 0 1 4 5v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V10a5 5 0 0 1 4-5zM10.800 4.600h2.400V4a1.200 1.200 0 0 0-2.400 0zM8 10v2h8v-2zM8 15v4h8v-4z"/></svg></button>
+<button id="bag" aria-label="Backpack" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M9 4a3 3 0 0 1 6 0v1a5 5 0 0 1 4 5v10a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V10a5 5 0 0 1 4-5zM10.800 4.600h2.400V4a1.200 1.200 0 0 0-2.400 0zM8 10v2h8v-2zM8 15v4h8v-4z"/></svg><svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M10 2h4v3h-4zM10.500 6h3c0 2 3 3 3 5v9a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2v-9c0-2 3-3 3-5zM9.500 13v5h5v-5z"/></svg></button>
 <button id="open" hidden>Menu</button>
 <button id="eyes" hidden>View</button>
 <div id="stick" hidden><i></i></div>
