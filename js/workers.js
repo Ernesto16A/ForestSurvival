@@ -14,7 +14,7 @@ export const WORK = { all: 'does all the work', feed: 'brings materials to the m
 const LEG = 120, COME = 110;      // from how far away someone comes, in metres. LEG: how much of a long way is planned at once
 export const PAY = 5, OWED = 10, FROM = 9 * 60, UNTIL = 17 * 60, UP = 7 * 60, BED = 21 * 60, EXTRA = 10, LATE = 21 * 60;      // EXTRA: what overtime costs, from UNTIL to LATE. PAY: what someone earns for a day of work, in euros. OWED: how many days someone works without being paid, before they stop. FROM, UNTIL: when they work. UP, BED: when they get up and go to sleep
 // The names go through the alphabet, one for each letter and then another one for each, so that the player can tell who came when.
-// Whoever worked eats after work, from a crate at their home. Without food they don't work for REST days, and then not before they had breakfast.
+// Whoever worked eats after work, from a crate at their home or from the floor inside. Without food they don't work for REST days, and then not before they had breakfast.
 /** MEAL: how many of a kind are a meal, DINNER: until when someone waits for theirs. */
 export const MEAL = { berries: 4, carrot: 2, baked: 1, friedegg: 1, cooked: 1 }, DINNER = 22 * 60, REST = 3;
 const ASIDE = 3.8;      // how far from the front door a crate still belongs to the house, which is all of a porch
@@ -147,7 +147,7 @@ export class Workers {
     if (w.bed.trailer) return this.toHome(w);      // there they sit inside instead
     const out = this.outOfHome(w.bed), p = out.findLast(s => s.x !== undefined), d = out.find(s => s.shut)?.shut, inside = w.where === 'home' && !w.coming; let spot = p;
     if (d) { const nx = (p.x - d.x) / 1.15, nz = (p.z - d.z) / 1.15, all = [1.9, -1.9, 2.7, -2.7].map(k => ({ x: p.x - nz * k, z: p.z + nx * k })), up = groundAt(p.x, p.z), on = a => Math.abs(groundAt(a.x, a.z) - up) < 0.1 ? 0 : 1; all.sort((a, b) => on(a) - on(b)); spot = all.find(a => clear(a.x, a.z) && !this.list.some(o => o !== w && o.spot && apart(o.spot, a) < 0.5)) ?? p; w.ahead = Math.atan2(nx, nz); }
-    w.spot = spot; w.steps = [...(inside ? out : [{ goal: p }]), { x: spot.x, z: spot.z }, { then: () => { w.where = 'porch'; if (w.coming) { w.coming = false; this.news(`${w.name} has moved in. The contract beside the front door says what they do. After work they eat from a crate by the front door`); } } }]; w.where = 'out'; w.to = 'porch';
+    w.spot = spot; w.steps = [...(inside ? out : [{ goal: p }]), { x: spot.x, z: spot.z }, { then: () => { w.where = 'porch'; if (w.coming) { w.coming = false; this.news(`${w.name} has moved in. The contract beside the front door says what they do. After work they eat. Put food on the floor inside or in a crate by the front door`); } } }]; w.where = 'out'; w.to = 'porch';
   }
   toWork(w) { const out = w.where === 'porch' ? [{ x: w.body.pos.x, z: w.body.pos.z }] : this.outOfHome(w.bed), from = out.findLast(s => s.x !== undefined), gate = this.gate(w.hall, from); w.steps = [...out, { goal: gate[0] }, ...gate, { then: () => { w.where = 'hall'; } }]; w.where = 'out'; w.to = 'work'; w.spot = null; }
   toHome(w, from) {
@@ -183,18 +183,22 @@ export class Workers {
   stand(h, i) { const s = this.halls.about(h, i); return { x: Math.sign(s.x) * (s.bay ? 3.5 : 2.45), z: s.z }; }
 
   // ---------- food ----------
-  /** The food at someone's home that they can eat, from crates inside, on the porch or beside the front door, or from the one on their trailer: [{ kind, n, x, z, take() }]. */
+  /** The food at someone's home that they can eat: loose or as a heap on the floor inside, from crates inside, on the porch or beside the front door, or from the one on their trailer: [{ kind, n, x, z, take() }]. */
   larder(w) {
     const { trailer: t } = w.bed, out = [], add = (kind, at, has, take) => { const c = inCrate(kind); if (c?.n && MEAL[c.kind]) out.push({ kind: c.kind, n: c.n, x: at.x, z: at.z, take: () => { if (has()) take(); } }); };
     if (t) { for (const o of t.load) add(o.kind, t.point(o.x, t.model.top.mid), () => t.load.includes(o), () => this.trailers.turnInto(t, o, unpacked(o.kind))); return out; }
     const room = this.houses.homeAt(w.bed.x, w.bed.z), { items } = this.jobs; if (!room) return out;
     for (const o of items.loose) if (inCrate(o.kind)?.n && this.belongs(room, o)) add(o.kind, o, () => items.loose.includes(o), () => { o.kind = unpacked(o.kind); items.stale = true; });
+      else if (MEAL[o.kind] && this.houses.homeAt(o.x, o.z) === room && Math.abs(o.y - groundAt(o.x, o.z)) < 1.6) out.push({ kind: o.kind, n: 1, x: o.x, z: o.z, take: () => { if (items.loose.includes(o)) items.forget(o); } });
+    const { bunkers } = this.jobs; for (const b of bunkers.list) if (b.pile && b.n && MEAL[b.kind] && this.houses.homeAt(b.x, b.z) === room) out.push({ kind: b.kind, n: b.n, x: b.x, z: b.z, take: () => { if (bunkers.list.includes(b)) bunkers.take(b); } });
     return out;
   }
   /** Whether something lies in a home, or in front of one of its doors, and not closer to that of a neighbour. */
   belongs(room, o) { return Math.abs(o.y - groundAt(o.x, o.z)) < 1.6 && (this.houses.homeAt(o.x, o.z) === room || this.houses.homes.filter(h => h.hires).flatMap(h => h.doors.map(d => ({ h, far: apart(d, o) }))).reduce((a, b) => b.far < a.far ? b : a, { far: ASIDE }).h === room); }
   /** Whether a crate is where the workers of a house keep their food. */
   pantry(o) { return this.list.some(w => { const room = !w.bed.trailer && apart(w.bed, o) < 12 && this.houses.homeAt(w.bed.x, w.bed.z); return room && this.belongs(room, o); }); }
+  /** Whether food lies in a house where workers live, loose or as a heap: that is theirs, so nobody carries it away. */
+  kept(o) { if (!MEAL[o.kind]) return false; const room = this.houses.homeAt(o.x, o.z); return !!room && this.list.some(w => !w.bed.trailer && this.houses.homeAt(w.bed.x, w.bed.z) === room); }
   /** What someone takes for one meal, the simplest food first: a list of what is in larder(), once for every piece, or null when it isn't enough. */
   portion(w) {
     const all = this.larder(w), order = Object.keys(MEAL), out = []; let need = 1;
@@ -229,8 +233,8 @@ export class Workers {
     if (gone.length) this.announce(`${who(gone)} had no dinner and won't work for ${REST} days. After that breakfast brings ${many(gone) ? 'them' : gone[0]} back`);
     if (starved.length) this.announce(`${who(starved)} had no breakfast after the overtime and won't work for ${REST} days. After that breakfast brings ${many(starved) ? 'them' : starved[0]} back`);
     if (none.length) this.announce(`${who(none)} had no breakfast and ${many(none) ? "don't" : "doesn't"} work today`);
-    if (short.length) this.announce(`There is no dinner for ${who(short)}. Put food in the crate at ${many(short) ? 'their homes' : 'the home'} before 22:00`);
-    if (early.length) this.announce(`There is no breakfast for ${who(early)} after the overtime. Put food in the crate at ${many(early) ? 'their homes' : 'the home'} before 9:00`);
+    if (short.length) this.announce(`There is no dinner for ${who(short)}. Put food inside or in the crate at ${many(short) ? 'their homes' : 'the home'} before 22:00`);
+    if (early.length) this.announce(`There is no breakfast for ${who(early)} after the overtime. Put food inside or in the crate at ${many(early) ? 'their homes' : 'the home'} before 9:00`);
     if (back.length) this.news(`${who(back)} had breakfast and can work again`);
   }
 
@@ -303,7 +307,7 @@ export class Workers {
     if (s.blow) { if (!this.jobs.swing(w, s, dt)) next(); return; }
     if (s.crank) { const { sawmills } = this.jobs; if (!s.crank.job || !sawmills.list.includes(s.crank)) return next(); const at = sawmills.handle(s.crank, s.side); w.turns = s.crank; body.crank = { hand: 'R', at, up: Math.min(1, Math.max(0, (at.y - s.crank.group.position.y - 0.72) / 0.4)) }; return; }
     if (s.x === undefined) { if (s.at !== undefined && w.hall) { const t = this.halls.about(w.hall, s.at), p = world(w.hall, t.x, t.z); this.face(body, p.x - body.pos.x, p.z - body.pos.z, dt); } if (s.wait > 0) { s.wait -= dt; return; } next(); s.then?.(); return; }
-    const dx = s.x - body.pos.x, dz = s.z - body.pos.z, d = Math.hypot(dx, dz), go = MOVE.walk * (w.hands?.[0] === 'log' || w.hands?.[0] === 'engine' ? 0.62 : 1), far = go * dt; if (d <= far + 0.02) { body.pos.x = s.x; body.pos.z = s.z; next(); if (w.steps[0]?.x !== undefined) body.vel.set(dx / (d || 1) * go, 0, dz / (d || 1) * go); return; }
+    const dx = s.x - body.pos.x, dz = s.z - body.pos.z, d = Math.hypot(dx, dz), go = MOVE.walk * (w.hands?.[0] === 'log' || baseOf(w.hands?.[0]) === 'engine' ? 0.62 : 1), far = go * dt; if (d <= far + 0.02) { body.pos.x = s.x; body.pos.z = s.z; next(); if (w.steps[0]?.x !== undefined) body.vel.set(dx / (d || 1) * go, 0, dz / (d || 1) * go); return; }
     body.vel.set(dx / d * go, 0, dz / d * go); body.pos.x += dx / d * far; body.pos.z += dz / d * far; this.face(body, dx, dz, dt);
   }
   /** Where to go first on the way to a place: right there, or part of the way when it is far, so that no way is looked for over the whole world at once. */

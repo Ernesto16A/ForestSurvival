@@ -50,9 +50,9 @@ function trouble(workers, w, time, on) {
 }
 /** What someone says about food, or null when there is enough of it. */
 function hunger(workers, w, minutes, time) {
-  const where = w.bed.trailer ? 'the crate on the drawbar' : 'a crate by the front door', day = Math.floor(minutes / 1440), wait = w.hunger + REST + 1 - day;
-  if (w.hunger >= 0) return `I had nothing to eat after my work, so I can't go on. ${wait > 0 ? `In ${wait === 1 ? 'one day' : `${wait} days`} I need breakfast first` : `I need breakfast first`}, between ${time(UP)} and ${time(FROM)}. Please put food in ${where}.`;
-  if (!w.job || workers.feeds(w)) return null; if (w.day > w.fed && w.late === w.day) return `There is nothing to eat at home. I did overtime and need breakfast before ${time(FROM)}, or I can't work for ${REST} days. Please put food in ${where}.`; return w.day > w.fed && !workers.shift(minutes, w) ? `There is nothing to eat at home. I need dinner before ${time(DINNER)}, or I can't work for ${REST} days. Please put food in ${where}.` : `There is no food for my next dinner in ${where} yet.`;
+  const where = w.bed.trailer ? 'in the crate on the drawbar' : 'on the floor inside or in a crate by the front door', day = Math.floor(minutes / 1440), wait = w.hunger + REST + 1 - day;
+  if (w.hunger >= 0) return `I had nothing to eat after my work, so I can't go on. ${wait > 0 ? `In ${wait === 1 ? 'one day' : `${wait} days`} I need breakfast first` : `I need breakfast first`}, between ${time(UP)} and ${time(FROM)}. Please put food ${where}.`;
+  if (!w.job || workers.feeds(w)) return null; if (w.day > w.fed && w.late === w.day) return `There is nothing to eat at home. I did overtime and need breakfast before ${time(FROM)}, or I can't work for ${REST} days. Please put food ${where}.`; return w.day > w.fed && !workers.shift(minutes, w) ? `There is nothing to eat at home. I need dinner before ${time(DINNER)}, or I can't work for ${REST} days. Please put food ${where}.` : `There is no food for my next dinner ${w.bed.trailer ? where : 'at home'} yet${w.bed.trailer ? '' : `. Please put it ${where}`}.`;
 }
 /** The sentences someone says. minutes: the time, time(minutes): how it is written. */
 export function talk(workers, w, minutes, time) {

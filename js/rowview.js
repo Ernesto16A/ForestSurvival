@@ -47,6 +47,7 @@ function dialOf(svg) {
 
 for (const n of ['wheat', 'corn', 'root']) SHAPES[`harvester with ${n} header`] = { ...SHAPES.harvester, shapes: [...SHAPES.harvester.shapes, [[1.4, 1.1], [2.35, 0.65], [2.35, 0.35], [1.3, 0.75]], n === 'wheat' ? [[2.3, 0.1], [2.3, 0.8], [2.7, 1.25], [3.25, 1], [3.5, 0.1]] : n === 'corn' ? [[2.3, 0.1], [2.3, 1], [2.6, 0.95], [3.6, 0.1]] : [[2.3, 0.2], [2.3, 0.75], [3.05, 0.75], [3.1, 0]]] };
 SHAPES['header trailer'] = { shapes: [[[-2.05, 0.3], [-2.05, 0.5], [3.96, 0.62], [3.96, 0.46], [2, 0.3]]], wheels: [0] }; SHAPES['header trailer with a header'] = { ...SHAPES['header trailer'], shapes: [...SHAPES['header trailer'].shapes, [[-1.98, 0.56], [-1.98, 1.35], [1.98, 1.35], [1.98, 0.56]]] };
+SHAPES['forklift with a header'] = { ...SHAPES.forklift, shapes: [...SHAPES.forklift.shapes, [[0.84, 0.25], [0.84, 0.9], [1.25, 1.3], [2.1, 1], [2.15, 0.25]]] };
 /** Its key above. */
 const shapeOf = v => v.model.name + (v.tool ? ` with ${wornName(v.tool)}` : v.bears ? ' with a header' : '');
 export class RowView {
@@ -58,7 +59,7 @@ export class RowView {
       const v = Math.abs(row[0].speed) * 3.6, turn = angle(Math.min(FAST, v)).toFixed(1), word = v > 0.5 && Math.abs(v - this.dial.word) < 0.55 ? this.dial.word : `${Math.round(v)}`, back = row[0].speed < -0.15, d = this.dial;
       if (turn !== d.turn) { d.turn = turn; d.needle.setAttribute('transform', `rotate(${turn} 50 50)`); } if (word !== d.word) d.speed.textContent = d.word = word; if (back !== d.back) { d.back = back; d.unit.textContent = back ? 'reverse' : 'km/h'; }
     }
-    const left = row && Math.ceil(row[0].fuel); if (row && left !== this.left) { this.left = left; const part = row[0].fuel / row[0].model.litres; this.tank.querySelector('i').style.setProperty('--v', part.toFixed(3)); this.tank.querySelector('em').textContent = `${left} L`; this.tank.classList.toggle('low', part < 0.15); this.tank.setAttribute('aria-label', `Fuel: ${left} litres`); }
+    const left = row && Math.ceil(row[0].fuel); if (row && left !== this.left) { this.left = left; const part = row[0].fuel / row[0].tankful; this.tank.querySelector('i').style.setProperty('--v', part.toFixed(3)); this.tank.querySelector('em').textContent = `${left} L`; this.tank.classList.toggle('low', part < 0.15); this.tank.setAttribute('aria-label', `Fuel: ${left} litres`); }
     const now = row && row.map(shapeOf).join() + row.indexOf(chosen); if (now === this.shown) return;
     this.shown = now; this.button.hidden = !row; if (!row) return;
     // Where each one is behind the truck when the row stands straight.

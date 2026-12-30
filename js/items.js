@@ -232,6 +232,20 @@ KINDS.brass = { name: 'brass ingot', color: '#ffffff', low: 0.045, lying: 0, geo
   const g = new THREE.CylinderGeometry(0.075, 0.1, 0.09, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 2.1); return joinColored([[g, '#e0b640']]);
 })() };
 // A coil of hose with a coupling at both ends, and one of wire, bound twice.
+// The same shape as on the back, see player.js. It lies on its back.
+KINDS.backpack = { name: 'backpack', color: '#ffffff', low: 0.1, lying: -Math.PI / 2, geo: (() => {
+  const c = (w, h, l, x, y, z) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; }, roll = new THREE.CylinderGeometry(0.07, 0.07, 0.44, 10); roll.rotateZ(Math.PI / 2); roll.translate(0, 0.27, 0);
+  return joinColored([[c(0.33, 0.42, 0.19, 0, 0, 0), '#c9932e'], [c(0.345, 0.13, 0.205, 0, 0.16, 0.005), '#5a3b20'], [c(0.22, 0.17, 0.05, 0, -0.08, 0.11), '#d6a548'], [roll, '#5d7a68'], ...[-1, 1].flatMap(s => [[c(0.03, 0.165, 0.165, s * 0.11, 0.27, 0), '#5a3b20'], [c(0.04, 0.34, 0.03, s * 0.105, -0.01, -0.105), '#5a3b20']])]);
+})() };
+/** The backpack when it lies open: a tool on each side and four pockets, its flap folded back. PLACES: where those are, [across, along]. */
+export const PLACES = [[-0.315, 0], [0.315, 0], [-0.113, 0.128], [0.113, 0.128], [-0.113, -0.128], [0.113, -0.128]];
+export const OPEN_PACK = (() => {
+  const c = (w, h, l, x, y, z) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; }, roll = new THREE.CylinderGeometry(0.06, 0.06, 0.44, 10), CLOTH = '#c9932e', LEATHER = '#5a3b20'; roll.rotateZ(Math.PI / 2); roll.translate(0, 0.09, -0.35);
+  return joinColored([[c(0.48, 0.05, 0.54, 0, 0.025, 0), '#8f6620'], ...[-1, 1].flatMap(s => [[c(0.025, 0.16, 0.54, s * 0.2275, 0.08, 0), CLOTH], [c(0.43, 0.16, 0.025, 0, 0.08, s * 0.2575), CLOTH], [c(0.1, 0.03, 0.04, s * 0.285, 0.015, 0.13), LEATHER], [c(0.1, 0.03, 0.04, s * 0.285, 0.015, -0.13), LEATHER], [c(0.03, 0.1, 0.04, s * 0.255, 0.08, 0.13), LEATHER], [c(0.03, 0.1, 0.04, s * 0.255, 0.08, -0.13), LEATHER]]),
+    [c(0.02, 0.09, 0.49, 0, 0.09, 0), LEATHER], [c(0.43, 0.088, 0.02, 0, 0.089, 0), LEATHER], [roll, '#5d7a68'], [c(0.4, 0.025, 0.2, 0, 0.0125, -0.5), CLOTH], [c(0.06, 0.035, 0.24, -0.11, 0.0175, -0.49), LEATHER], [c(0.06, 0.035, 0.24, 0.11, 0.0175, -0.49), LEATHER]]);
+})();
+/** A place of an open one in the world, or one more point for a tool, which is long. it: { x, y, z, turn }. */
+export const packPoint = (it, p) => { const [x, z] = PLACES[p], s = Math.sin(it.turn), k = Math.cos(it.turn); return { x: it.x + k * x + s * z, y: it.y + 0.1, z: it.z - s * x + k * z }; };
 KINDS.hose = { name: 'hose', color: '#ffffff', low: 0.06, lying: 0, high: 0.13, geo: (() => {
   const parts = [[0.13, -0.036], [0.145, -0.012], [0.13, 0.012], [0.145, 0.036]].map(([r, y], i) => { const g = new THREE.TorusGeometry(r, 0.019, 6, 18); g.rotateX(Math.PI / 2); g.translate(0, y, 0); return [g, i & 1 ? '#38363d' : '#2b2a2f']; }), end = s => { const g = new THREE.CylinderGeometry(0.026, 0.026, 0.085, 8); g.rotateX(Math.PI / 2); g.translate(s * 0.145, s * 0.036, s * 0.05); return g; };
   return joinColored([...parts, [end(1), '#c46a3c'], [end(-1), '#c46a3c']]);
@@ -268,14 +282,30 @@ KINDS.beam = { name: 'frame beam', color: '#ffffff', low: 0.08, lying: 0, foot: 
 KINDS.wheel = { name: 'wheel', color: '#ffffff', low: 0.15, lying: 0, foot: [0.42, 0.42], high: 0.29, geo: (() => {
   const round = (r, h, n) => new THREE.CylinderGeometry(r, r, h, n); return joinColored([[round(0.42, 0.28, 14), '#25211f'], [round(0.2, 0.3, 8), '#d8c9a4'], [block(0, 0, 0, 0.26, 0.31, 0.07), '#23292c']]);
 })() };
-KINDS.engine = { name: 'engine', color: '#ffffff', low: 0.2, lying: 0, foot: [0.24, 0.34], high: 0.46, geo: (() => {
+/** The sizes of engines. from: what one is made of. fast, strong: its top speed and how quickly it gets there, next to the small one. tow: how much of that is left for each trailer it pulls. paint: the color of its top. */
+export const ENGINES = {
+  engine: { word: 'small', from: { iron: 4 }, fast: 1, strong: 1, tow: 0.75, paint: '#3f9b4b' },
+  engine2: { word: 'medium', from: { steel: 4, copper: 2 }, fast: 1.2, strong: 1.4, tow: 0.85, paint: '#e07b22' },
+  engine3: { word: 'large', from: { steel: 4, brass: 3, circuit: 1 }, fast: 1.4, strong: 1.8, tow: 0.95, paint: '#c0342b' },
+};
+export const isEngine = kind => kind in ENGINES;
+/** What a turbo does to the engine it is on: from: what one is made of, fast, strong: times what the engine has. A trailer takes only half as much of its speed then. */
+export const TURBO = { from: { steel: 2, brass: 2 }, fast: 1.1, strong: 1.4 };
+KINDS.turbo = { name: 'turbo', color: '#ffffff', low: 0.11, lying: 0, geo: (() => {
+  const round = (r, l, x, color, n = 10) => { const g = new THREE.CylinderGeometry(r, r, l, n); g.rotateZ(Math.PI / 2); g.translate(x, 0, 0); return [g, color]; };
+  return joinColored([round(0.1, 0.085, -0.085, '#3b4247'), round(0.045, 0.08, -0.01, '#8b9296', 8), round(0.11, 0.09, 0.07, '#8d989f'), round(0.055, 0.05, 0.135, '#cf8f32', 8), [block(0.07, 0.05, 0.11, 0.075, 0.09, 0.09), '#8d989f'], [block(-0.085, -0.04, -0.1, 0.07, 0.07, 0.06), '#3b4247']]);
+})() };
+for (const [kind, { word, paint }] of Object.entries(ENGINES)) KINDS[kind] = { name: `${word} engine`, ...(kind !== 'engine' && { like: 'engine' }), color: '#ffffff', low: 0.2, lying: 0, foot: [0.24, 0.34], high: 0.46, geo: (() => {
   const fan = new THREE.CylinderGeometry(0.13, 0.13, 0.03, 8); fan.rotateX(Math.PI / 2); fan.translate(0, 0.04, 0.33); const pipe = new THREE.CylinderGeometry(0.04, 0.04, 0.5, 6); pipe.rotateX(Math.PI / 2); pipe.translate(0.22, 0.1, -0.02);
-  return joinColored([[block(0, -0.12, 0, 0.3, 0.16, 0.52), '#3b4247'], [block(0, 0.03, 0, 0.36, 0.2, 0.6), STEEL], [block(0, 0.18, 0, 0.2, 0.12, 0.54), '#b8432c'], [fan, '#d8c9a4'], [pipe, '#8b9296'], ...[-0.18, 0, 0.18].map(z => [block(-0.2, 0.06, z, 0.06, 0.1, 0.09), '#8b9296'])]);
+  return joinColored([[block(0, -0.12, 0, 0.3, 0.16, 0.52), '#3b4247'], [block(0, 0.03, 0, 0.36, 0.2, 0.6), STEEL], [block(0, 0.18, 0, 0.2, 0.12, 0.54), paint], [fan, '#d8c9a4'], [pipe, kind !== 'engine' ? paint : '#8b9296'], ...(kind === 'engine3' ? [[block(0, 0.25, -0.06, 0.1, 0.04, 0.3), '#3b4247']] : []), ...[-0.18, 0, 0.18].map(z => [block(-0.2, 0.06, z, 0.06, 0.1, 0.09), '#8b9296'])]);
 })() };
 KINDS.panel = { name: 'body panel', color: '#ffffff', low: 0.035, lying: 0, foot: [0.38, 0.5], high: 0.07, geo: joinColored([[block(0, 0, 0, 0.76, 0.04, 1), PAINT], [block(0.36, 0, 0, 0.04, 0.07, 1), '#255f6e'], [block(-0.36, 0, 0, 0.04, 0.07, 1), '#255f6e'], [block(0, 0.012, 0, 0.06, 0.04, 0.92), '#efe0bb']]) };
-KINDS.tank = { name: 'fuel tank', color: '#ffffff', low: 0.21, lying: 0, foot: [0.22, 0.4], high: 0.44, geo: (() => {
-  const round = (r, l, z) => { const g = new THREE.CylinderGeometry(r, r, l, 10); g.rotateX(Math.PI / 2); g.translate(0, 0, z); return g; }, cap = new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8); cap.translate(0.06, 0.205, 0.22);
-  return joinColored([[round(0.2, 0.74, 0), '#8b9296'], [round(0.17, 0.8, 0), '#747c81'], ...[-0.2, 0.08].map(z => [round(0.21, 0.05, z), '#3b4247']), [cap, '#b8432c']]);
+/** The sizes of fuel tanks. litres: how much fits, iron: what one is made of, size: how thick and long it is next to the one in the middle, bands: where its straps are. */
+export const TANKS = { minitank: { word: 'small', litres: 50, iron: 1, size: [0.8, 0.72], bands: [0] }, tank: { word: 'medium', litres: 100, iron: 2, size: [1, 1], bands: [-0.28, 0.28] }, bigtank: { word: 'large', litres: 200, iron: 4, size: [1.15, 1.22], bands: [-0.36, 0, 0.36] } };
+export const isTank = kind => kind in TANKS;
+for (const [kind, { word, litres, size: [wide, long], bands }] of Object.entries(TANKS)) KINDS[kind] = { name: `${word} fuel tank`, ...(kind !== 'tank' && { like: 'tank' }), water: litres, color: '#ffffff', low: 0.21 * wide, lying: 0, foot: [0.22 * wide, 0.4 * long], high: 0.42 * wide + 0.02, geo: (() => {
+  const round = (r, l, z) => { const g = new THREE.CylinderGeometry(r, r, l, 10); g.rotateX(Math.PI / 2); g.translate(0, 0, z); return g; }, cap = new THREE.CylinderGeometry(0.05, 0.05, 0.05, 8); cap.translate(0.06 * wide, 0.205 * wide, 0.14 * long);
+  return joinColored([[round(0.2 * wide, 0.74 * long, 0), '#8b9296'], [round(0.17 * wide, 0.8 * long, 0), '#747c81'], ...bands.map(z => [round(0.2 * wide + 0.01, 0.05, z * 0.74 * long), '#3b4247']), [cap, '#b8432c']]);
 })() };
 KINDS.pallet = { name: 'pallet', color: '#ffffff', low: 0.07, lying: 0, foot: [0.49, 0.99], high: 0.14, geo: joinColored([      // as long as a plank: boards on nine blocks, and boards below. A fork fits in between from all sides
   ...[-0.44, 0, 0.44].flatMap(x => [[block(x, 0.032, 0, 0.1, 0.024, 1.975), '#a97a44'], ...[-0.9, 0, 0.9].map(z => [block(x, -0.012, z, 0.1, 0.064, 0.16), '#a97a44'])]), ...[-4, -3, -2, -1, 0, 1, 2, 3, 4].map(i => [block(0, 0.057, i * 0.2275, 0.985, 0.026, 0.165), i & 1 ? '#c99a5f' : '#d2a76c']), ...[-0.9, 0, 0.9].map(z => [block(0, -0.057, z, 0.985, 0.026, 0.15), '#b98a58']),
@@ -430,7 +460,7 @@ const mats = {}; for (const k in KINDS) { mats[k] = material(k); mats[k].color.s
 // A crate holds small things of one kind. Every way it can be filled is a kind of its own, 'crate:stone:5', so that a full one goes wherever an empty one can: into the hands, on the ground, on a cart, in storage and in a save.
 /** How many of a kind a crate holds. Kegs stand in full layers of eight. */
 export const crateRoom = kind => kind === 'gunpowder' ? 16 : 12;
-const FILL = { stone: [3, 2, 0.3, 0.21, 0.145, 0.95], ore: [3, 2, 0.3, 0.21, 0.15, 0.95], copperore: [3, 2, 0.3, 0.21, 0.15, 0.95], zincore: [3, 2, 0.3, 0.21, 0.15, 0.95], sand: [3, 2, 0.3, 0.21, 0.1, 1], zinc: [4, 1, 0.23, 0, 0.092, 1], brass: [4, 1, 0.23, 0, 0.092, 1], coal: [3, 2, 0.3, 0.21, 0.14, 0.95], iron: [4, 1, 0.23, 0, 0.092, 1], copper: [4, 1, 0.23, 0, 0.092, 1], steel: [4, 1, 0.23, 0, 0.092, 1], rubber: [4, 1, 0.225, 0, 0.11, 0.95], glass: [4, 1, 0.235, 0, 0.105, 0.9], plastic: [4, 1, 0.225, 0, 0.105, 0.95], gunpowder: [4, 2, 0.215, 0.2, 0.18, 1, 0], pistolmag: [6, 2, 0.145, 0.2, 0.05, 1, 0], riflemag: [6, 1, 0.145, 0, 0.06, 1, 0], wire: [3, 1, 0.3, 0, 0.09, 1], cable: [3, 1, 0.3, 0, 0.1, 0.95], circuit: [3, 2, 0.3, 0.21, 0.09, 0.95, 0], screen: [2, 1, 0.42, 0, 0.055, 1, 0], wool: [3, 2, 0.3, 0.21, 0.14, 1], meat: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], cooked: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], wheat: [2, 3, 0.45, 0.14, 0.105, 0.85], corn: [2, 3, 0.42, 0.135, 0.1, 0.95], cornseed: [3, 2, 0.3, 0.21, 0.15, 1], carrot: [2, 3, 0.42, 0.135, 0.09, 0.95], potato: [4, 2, 0.215, 0.2, 0.11, 1], berries: [4, 2, 0.215, 0.2, 0.1, 1], baked: [4, 2, 0.215, 0.2, 0.115, 1, 0], egg: [4, 2, 0.21, 0.19, 0.12, 1, 0], friedegg: [3, 1, 0.29, 0, 0.055, 1, 0], arrow: [1, 6, 0, 0.07, 0.05, 1], feather: [4, 2, 0.21, 0.2, 0.045, 0.95, 0], seeds: [3, 2, 0.3, 0.21, 0.15, 1], stick: [1, 4, 0, 0.105, 0.075, 1] };      // how many lie beside each other across and along, how far apart, how thick a layer is, how much smaller they are drawn, and how far each is turned from the one before
+const FILL = { stone: [3, 2, 0.3, 0.21, 0.145, 0.95], ore: [3, 2, 0.3, 0.21, 0.15, 0.95], copperore: [3, 2, 0.3, 0.21, 0.15, 0.95], zincore: [3, 2, 0.3, 0.21, 0.15, 0.95], sand: [3, 2, 0.3, 0.21, 0.1, 1], zinc: [4, 1, 0.23, 0, 0.092, 1], brass: [4, 1, 0.23, 0, 0.092, 1], coal: [3, 2, 0.3, 0.21, 0.14, 0.95], iron: [4, 1, 0.23, 0, 0.092, 1], copper: [4, 1, 0.23, 0, 0.092, 1], steel: [4, 1, 0.23, 0, 0.092, 1], rubber: [4, 1, 0.225, 0, 0.11, 0.95], glass: [4, 1, 0.235, 0, 0.105, 0.9], plastic: [4, 1, 0.225, 0, 0.105, 0.95], gunpowder: [4, 2, 0.215, 0.2, 0.18, 1, 0], pistolmag: [6, 2, 0.145, 0.2, 0.05, 1, 0], riflemag: [6, 1, 0.145, 0, 0.06, 1, 0], wire: [3, 1, 0.3, 0, 0.09, 1], cable: [3, 1, 0.3, 0, 0.1, 0.95], circuit: [3, 2, 0.3, 0.21, 0.09, 0.95, 0], screen: [2, 1, 0.42, 0, 0.055, 1, 0], turbo: [3, 2, 0.3, 0.21, 0.17, 0.8, 0], wool: [3, 2, 0.3, 0.21, 0.14, 1], meat: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], cooked: [2, 2, 0.42, 0.21, 0.09, 0.9, Math.PI * 1.01], wheat: [2, 3, 0.45, 0.14, 0.105, 0.85], corn: [2, 3, 0.42, 0.135, 0.1, 0.95], cornseed: [3, 2, 0.3, 0.21, 0.15, 1], carrot: [2, 3, 0.42, 0.135, 0.09, 0.95], potato: [4, 2, 0.215, 0.2, 0.11, 1], berries: [4, 2, 0.215, 0.2, 0.1, 1], baked: [4, 2, 0.215, 0.2, 0.115, 1, 0], egg: [4, 2, 0.21, 0.19, 0.12, 1, 0], friedegg: [3, 1, 0.29, 0, 0.055, 1, 0], arrow: [1, 6, 0, 0.07, 0.05, 1], feather: [4, 2, 0.21, 0.2, 0.045, 0.95, 0], seeds: [3, 2, 0.3, 0.21, 0.15, 1], stick: [1, 4, 0, 0.105, 0.075, 1] };      // how many lie beside each other across and along, how far apart, how thick a layer is, how much smaller they are drawn, and how far each is turned from the one before
 const slats = cleared([...[-0.455, 0.455].flatMap(x => [-0.21, 0.21].map(z => [block(x, 0, z, 0.05, 0.4, 0.05), '#8c5c30'])), [block(0, -0.185, 0, 0.93, 0.03, 0.44), '#b98a58'],
   ...[-0.125, 0.005, 0.135].flatMap((y, i) => [...[-0.234, 0.234].map(z => [block(0, y, z, 0.98, 0.1, 0.02), i & 1 ? '#c99a5f' : '#d2a76c']), ...[-0.48, 0.48].map(x => [block(x, y, 0, 0.02, 0.1, 0.448), i & 1 ? '#d2a76c' : '#c99a5f'])])]);
 /** What a crate with n things of a kind in it looks like. */
@@ -528,7 +558,9 @@ export class Items {
   /** Logs, planks and parts take both hands. */
   get heavy() { return this.order.some(h => isBoth(this.held[h])); }
   /** What is seen in the hands, and how many of it. */
-  get inHands() { return { R: this.held.R, L: this.held.L, n: 1 + this.more }; }
+  get inHands() { const { lent } = this; return { R: this.held.R, L: this.held.L, n: 1 + this.more, ...(lent && { [lent]: 'arrow' }) }; }
+  /** The free hand beside a bow, which shows an arrow from the backpack on the back, or null. That one still counts as in the backpack until it is shot, so the hand is free for anything else. quiver: set from outside, how many arrows are in there. */
+  get lent() { const [h] = this.order; return this.order.length === 1 && this.held[h] === 'bow' && this.quiver?.() > 0 ? h === 'R' ? 'L' : 'R' : null; }
   /** Everything in the hands, as kinds. */
   get all() { return Object.values(this.held).concat(Array(this.more).fill('plank')); }
   /** Whether there is room in the hands for a kind of thing. For a log, a plank or a part both have to be empty, but up to PLANKS planks go together. */
@@ -576,7 +608,7 @@ export class Items {
   get next() { return this.held[this.last] ?? null; }
 
   /** Points of a thing to aim at: one, or several along a log. */
-  points(it) { if (isPiled(it.kind) && highOf(it.kind) > 0.6) return [0.15, 0.4, 0.65].map(y => ({ x: it.x, y: it.y + y, z: it.z })); return long(it.kind) ? [-0.85, -0.42, 0, 0.42, 0.85].map(d => ({ x: it.x - Math.sin(it.turn) * d, y: it.y + (KINDS[it.kind].flat ? 0.05 : 0.16), z: it.z + Math.cos(it.turn) * d })) : broad(it.kind) ? (footOf(it.kind)[1] > 0.8 ? [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] : [-0.6, 0, 0.6]).map(d => ({ x: it.x + Math.sin(it.turn) * footOf(it.kind)[1] * d, y: it.y + highOf(it.kind) * 0.6, z: it.z + Math.cos(it.turn) * footOf(it.kind)[1] * d })) : [{ x: it.x, y: it.y + 0.05, z: it.z }]; }
+  points(it) { if (isPiled(it.kind) && highOf(it.kind) > 0.6) return [0.15, 0.4, 0.65].map(y => ({ x: it.x, y: it.y + y, z: it.z })); return long(it.kind) ? [-0.85, -0.42, 0, 0.42, 0.85].map(d => ({ x: it.x - Math.sin(it.turn) * d, y: it.y + (KINDS[it.kind].flat ? 0.05 : 0.16), z: it.z + Math.cos(it.turn) * d })) : broad(it.kind) ? (footOf(it.kind)[1] > 0.8 ? [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] : [-0.6, 0, 0.6]).map(d => ({ x: it.x + Math.sin(it.turn) * footOf(it.kind)[1] * d, y: it.y + highOf(it.kind) * 0.6, z: it.z + Math.cos(it.turn) * footOf(it.kind)[1] * d })) : it.kind === 'backpack' ? PLACES.map((_, p) => packPoint(it, p)) : [{ x: it.x, y: it.y + 0.05, z: it.z }]; }
   /** Everything the player could reach from here, as [thing, points]. */
   reach(pos) {
     const out = [];
@@ -647,7 +679,7 @@ export class Items {
       const y = long(it.kind) ? this.rest(it.kind, it.x, it.z, it.turn, done, it.y, parts.filter(o => isPallet(o) && o.y < it.y)) : this.level(it, it.y, [...done, ...parts]); if (y < it.y - 0.01) this.sinking.set(it, y); else this.sinking.delete(it);
       (long(it.kind) ? done : parts).push({ ...it, y: Math.min(y, it.y) });
     }
-    setPlaced('parts', parts.filter(it => highOf(it.kind) > 0.2).flatMap(it => (it.kind === 'engine' ? [-0.15, 0.15] : [0]).map(d => ({ x: it.x + Math.sin(it.turn) * d, z: it.z + Math.cos(it.turn) * d, r: it.kind === 'engine' ? 0.24 : 0.38, top: it.y + highOf(it.kind), pile: true }))));
+    setPlaced('parts', parts.filter(it => highOf(it.kind) > 0.2).flatMap(it => (isEngine(it.kind) ? [-0.15, 0.15] : [0]).map(d => ({ x: it.x + Math.sin(it.turn) * d, z: it.z + Math.cos(it.turn) * d, r: isEngine(it.kind) ? 0.24 : 0.38, top: it.y + highOf(it.kind), pile: true }))));
     // A plank or two on the ground can be walked over. Of a stack only the top one counts.
     const solid = done.filter(it => !KINDS[it.kind].flat || it.y > 0.08 && !done.some(o => o.y > it.y && KINDS[o.kind].flat && Math.hypot(o.x - it.x, o.z - it.z) < 0.02));
     setPlaced('logs', solid.flatMap(it => [-0.76, -0.38, 0, 0.38, 0.76].map(d => ({ x: it.x - Math.sin(it.turn) * d, z: it.z + Math.cos(it.turn) * d, r: KINDS[it.kind].flat ? 0.23 : 0.15, top: it.y + (KINDS[it.kind].flat ? BOARD : THICK), log: true }))));
@@ -788,7 +820,8 @@ export class Items {
       const k = KINDS[it.kind], pool = this.pool(it.kind), on = it === this.target, up = this.falling?.it === it ? this.falling.from * (1 - this.falling.t ** 2) : 0;
       n[it.kind] ??= 0; if (n[it.kind] === pool.instanceMatrix.count) continue;
       if (it.lean === undefined) q.setFromEuler(lie(k, it.turn, e)); else q.setFromUnitVectors(size.set(0, 1, 0), at.set(-Math.sin(it.turn) * Math.cos(it.lean), Math.sin(it.lean), Math.cos(it.turn) * Math.cos(it.lean)));      // lean: an arrow that sticks in the ground
-      m4.compose(at.set(it.x - cx * SQUARE, it.y + (it.lean === undefined ? k.low : -Math.sin(it.lean) * 0.25) + up, it.z - cz * SQUARE), q, size.setScalar(on ? 1.12 : 1));
+      m4.compose(at.set(it.x - cx * SQUARE, it.y + (it.lean === undefined ? k.low : -Math.sin(it.lean) * 0.25) + up, it.z - cz * SQUARE), q, size.setScalar(it.kind === 'backpack' ? 0.001 : on ? 1.12 : 1));      // backpacks are drawn open, see bag.js
+     
       pool.setMatrixAt(n[it.kind], m4); color.set(k.color); if (on) color.multiplyScalar(1.9);
       pool.setColorAt(n[it.kind]++, color);
     }

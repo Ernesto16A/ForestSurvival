@@ -5,23 +5,25 @@
 // What it carries is its load, as on a bed: a list of { kind, x, z, y, turn }, measured from the middle of the pallet at the bottom that is closer to the driver.
 import * as THREE from 'three';
 import { allNear, groundAt } from './world.js';
-import { FULL_PILE, tiers, tooHigh, towering, berths, borne, clash, footOf, highOf, isLong, isPart, outOf, into, stackOn } from './items.js';
+import { FULL_PILE, tiers, tooHigh, towering, berths, borne, clash, footOf, highOf, isLong, isPart, outOf, into, stackOn, TANKS } from './items.js';
 import { BLOCKED, GHOST } from './fires.js';
+import { CRADLE, HEADERS, headModel, LIFTED, loadHead, loadRack } from './harvester.js';
 import { bench, C, FACE, HOODS, MODELS, seatOf, secondOf, TINES, weld } from './truck.js';
 
 const TYRE = 0.3, CARRY = 0.13, RAISE = 1.4, MOST = 8.6, STAGES = 5;      // CARRY: how high a pallet is carried, RAISE: how fast the fork goes up, in metres and seconds, MOST: how high: enough for the sixth pallet of barrels. STAGES: how many parts of the mast slide out of each other
+const SEAT = LIFTED.seat;
 const quarter = Math.PI / 2, round = a => Math.atan2(Math.sin(a), Math.cos(a)), smooth = k => k * k * (3 - 2 * k);
 /** The turn closest to a that is some quarters, or halves, away from b. */
 const nearest = (a, b, step = quarter) => b + Math.round((a - b) / step) * step;
 
 export function buildForklift(has, ghost) {
-  const { root, body, piece, add, box, slab, steering, electrics, motor, lidOf, hung } = bench(has, ghost), { rear, base } = MODELS.forklift, back = rear + base;
+  const { root, body, piece, add, box, slab, steering, electrics, motor, lidOf, hung, tankAt } = bench(has, ghost), { rear, base } = MODELS.forklift, back = rear + base;
   // Two beams: the frame, and the mast with the four posts of the roof
   piece('beam', 0); box(C.dark, 0.7, 0.2, 1.7, 0, 0.36, -0.25);
   piece('beam', 1); for (const s of [-1, 1]) { box(C.dark, 0.06, 1.95, 0.1, s * 0.3, 1.14, 0.7); box(C.dark, 0.06, 1.2, 0.06, s * 0.45, 1.55, -0.92).rotation.x = 0.12; box(C.dark, 0.06, 1.35, 0.06, s * 0.45, 1.48, 0.47).rotation.x = -0.16; }
   box(C.dark, 0.66, 0.08, 0.1, 0, 2.08, 0.7); box(C.dark, 0.66, 0.1, 0.1, 0, 0.3, 0.7);
-  piece('engine', 0); motor({ y: 0.475, z: -0.85, w: 0.44, h: 0.31, l: 0.42, front: -1 });
-  piece('tank', 0); add(new THREE.CylinderGeometry(0.15, 0.15, 0.66, 10), C.metal, 0, 1.12, -0.88).rotation.z = Math.PI / 2; for (const x of [-0.2, 0.2]) add(new THREE.CylinderGeometry(0.16, 0.16, 0.05, 10), C.dark, x, 1.12, -0.88).rotation.z = Math.PI / 2;
+  piece('engine', 0); motor({ x: -0.09, y: 0.475, z: -0.85, w: 0.32, h: 0.31, l: 0.42, front: -1, turbo: [0.185, 0.66, -0.88, 0.8] });
+  piece('tank', 0); const { size, bands } = TANKS[has.fitted?.[0] ?? 'tank'], r = 0.15 * size[0], wide = 0.66 * size[1], holder = tankAt(0, 1.12, -0.88, wide, true, r); add(new THREE.CylinderGeometry(0.045, 0.045, 0.05, 8), C.block, 0, 1.12 + r * 0.75, -0.88 - r * 0.75, holder).rotation.x = -Math.PI / 4; add(new THREE.CylinderGeometry(r, r, wide, 10), C.metal, 0, 1.12, -0.88, holder).rotation.z = Math.PI / 2; for (const x of bands.map(b => b * wide)) add(new THREE.CylinderGeometry(r + 0.01, r + 0.01, 0.05, 10), C.dark, x, 1.12, -0.88, holder).rotation.z = Math.PI / 2;
 
   // Two panels: the body with the seat, and the front with the steering wheel and the roof
   piece('panel', 0);
@@ -65,7 +67,9 @@ export class Forks {
   /** Where the middle of the first pallet on the fork is, as a frame, see items.js. */
   tip(t) { return { ...t.point(0, seatOf(t.load)), y: t.pos.y + t.lift, turn: t.heading }; }
   /** How far a place is from there: to the side and ahead. */
-  off(t, p) { const dx = p.x - t.pos.x, dz = p.z - t.pos.z; return { side: dx * t.cos - dz * t.sin, ahead: dx * t.sin + dz * t.cos - seatOf(t.load) }; }
+  off(t, p, seat = this.seat(t)) { const dx = p.x - t.pos.x, dz = p.z - t.pos.z; return { side: dx * t.cos - dz * t.sin, ahead: dx * t.sin + dz * t.cos - seat }; }
+  /** How far ahead of the forklift the middle of what it carries is. */
+  seat(t) { return t.bears ? SEAT : seatOf(t.load); }
   /** Whether the fork should already go to the height of a place. */
   ahead(t, p) { const { side, ahead } = this.off(t, p); return Math.abs(side) < 1.1 && ahead > -0.8 && ahead < 2.6; }
   far(t, p) { const { side, ahead } = this.off(t, p); return Math.hypot(side, ahead); }
@@ -110,7 +114,43 @@ export class Forks {
     return pile.reduce((a, b) => Math.abs(b.y - t.aim.y) < Math.abs(a.y - t.aim.y) ? b : a);
   }
   /** Goes to the next pallet of the pile, from the bottom up. */
-  next(t) { if (t.task || t.load.length) return; const pile = this.pile(t); if (pile.length < 2) return; const i = pile.indexOf(this.chosen(t, pile)); t.aim.y = pile[(i + 1) % pile.length].y; }
+  next(t) {
+    if (t.task || t.load.length) return; if (t.now?.head) { const { one, pile } = this.heads(t, !!t.bears); if (one && pile.length > 1) { t.pick.y = pile[(pile.indexOf(one) + 1) % pile.length].y; t.wait = 0; } return; } const pile = this.pile(t); if (pile.length < 2) return; const i = pile.indexOf(this.chosen(t, pile)); t.aim.y = pile[(i + 1) % pile.length].y;
+  }
+
+  // ---------- headers of a harvester ----------
+  get trailers() { return this.kits[1]; }
+  /** The headers here that can be lifted, or, with free, the places for the one that is carried: each { x, z, y, turn, name, kind, take or put(kind, has, where it points) }. x, z: the middle of the header. In a rack a forklift only gets at them from the front. */
+  heads(t, free) {
+    const out = [], { trailers } = this, turned = (l, way) => l.heading + (way > 0 ? 0 : Math.PI), add = o => { const { side, ahead } = this.off(t, o, SEAT); if (Math.abs(side) < 1.2 && ahead > -1 && ahead < 2.8 && Math.abs(Math.sin(o.turn - t.heading)) < 0.4) out.push(o); };
+    for (const l of trailers.list) {
+      if (!l.done || l.onto || Math.hypot(l.x - t.pos.x, l.z - t.pos.z) > 6) continue; const { shelves, cradle } = l.model;
+      if (l.kind in HEADERS && !free) add({ ...l.point(0, LIFTED.mid), y: l.pos.y, turn: l.heading, name: HEADERS[l.kind].name, kind: l.kind, take: () => trailers.remove(l) });
+      else if (shelves && Math.cos(t.heading - l.heading) < -0.9) shelves.forEach((high, i) => {
+        const s = l.stack[i]; if (!s !== free) return; const at = { ...l.point(0, 0), y: l.pos.y + high, turn: turned(l, s?.way ?? 1), kind: s?.kind, shelf: i + 1 }, set = v => { l.stack[i] = v; loadRack(l); trailers.settle(); };
+        add(free ? { ...at, name: `on shelf ${i + 1} of the rack`, put: (kind, has, to) => set({ kind, has, way: Math.cos(to - l.heading) > 0 ? 1 : -1 }) } : { ...at, name: HEADERS[s.kind].name, take: () => { set(null); return s.has; } });
+      });
+      else if (cradle && !l.bears === free && Math.abs(l.speed) < 0.1) {
+        const { bears } = l, at = { ...l.point(0, 0), y: l.pos.y + CRADLE.high, turn: l.heading + (bears?.way ?? 1) * quarter }, set = v => { l.bears = v; loadHead(l); trailers.settle(); };
+        add(free ? { ...at, name: 'on the header trailer', put: (kind, has, to) => set({ kind, has, way: Math.sin(to - l.heading) > 0 ? 1 : -1 }) } : { ...at, name: HEADERS[bears.kind].name, kind: bears.kind, take: () => { set(null); return bears.has; } });
+      }
+    }
+    if (!out.length) return { all: out }; const far = o => { const { side, ahead } = this.off(t, o, SEAT); return Math.hypot(side, ahead); }, best = out.reduce((a, b) => far(b) < far(a) - 0.01 ? b : a);
+    const pile = out.filter(o => Math.hypot(o.x - best.x, o.z - best.z) < 0.35).sort((a, b) => a.y - b.y); if (!t.pick || Math.hypot(t.pick.x - best.x, t.pick.z - best.z) > 0.4) t.pick = { x: best.x, z: best.z, y: pile[0].y };
+    return { all: out, pile, far: far(best), one: pile.reduce((a, b) => Math.abs(b.y - t.pick.y) < Math.abs(a.y - t.pick.y) ? b : a) };
+  }
+  /** The place on the ground for the header that is carried. */
+  ground(t) {
+    const { kind, way } = t.bears, turn = t.heading + (way > 0 ? 0 : Math.PI), p = t.point(0, SEAT), x = p.x - Math.sin(turn) * LIFTED.mid, z = p.z - Math.cos(turn) * LIFTED.mid;
+    return { ...p, y: groundAt(x, z), turn: t.heading, name: '', problem: this.trailers.check(x, z, turn, this.loose(t), kind), put: (kind, has) => { this.trailers.lay(x, z, turn, kind); const l = this.trailers.list.at(-1); Object.assign(l.has, has); l.dress(); this.trailers.settle(); } };
+  }
+  /** Like seek, for headers: null when there is nothing to do with one here. */
+  seekHead(t) {
+    const free = !!t.bears, { one, pile, far } = this.heads(t, free); if (!one) { t.pick = null; if (!free) return null; const down = this.ground(t); return t.now = { down, head: true, ready: true, problem: down.problem, name: '' }; }
+    if (!free) { const pallets = this.around(t).pile; if (pallets.length && far > this.far(t, pallets[0])) return null; }
+    const { side, ahead } = this.off(t, one, SEAT), high = one.y - t.pos.y, at = { ...one, to: one.turn, turn: nearest(t.heading, one.turn, Math.PI) }; t.goal = high + (free ? 0.13 : 0);
+    return t.now = { [free ? 'down' : 'up']: at, head: true, ready: Math.abs(side) < 0.6 && Math.abs(ahead) < 0.55, problem: null, name: one.name, nth: pile.indexOf(one) + 1, of: pile.length };
+  }
 
   // ---------- setting down ----------
   /** The places here for what is carried, each { x, z, y, turn, name, problem, put }: a frame for the load, what it is on, and put(things in the world). */
@@ -162,7 +202,7 @@ export class Forks {
 
   /** What the key does now: { up or down, ready, problem, name, nth, of }, or null. Also says how high the fork should be. */
   seek(t) {
-    t.goal = t.load.length ? CARRY : 0; t.now = null; if (t.task) return null;
+    t.goal = t.load.length || t.bears ? CARRY : 0; t.now = null; if (t.task) return null; if (!t.load.length) { const head = this.seekHead(t); if (head) return head; }
     if (!t.load.length) {
       const { all, pile } = this.around(t); if (!pile.length) { t.aim = null; return null; }
       const one = this.chosen(t, pile), two = this.behind(t, one, all), high = one.y - t.pos.y, { across, side, mid, gap } = this.under(t, one); t.goal = Math.min(MOST, high);
@@ -174,7 +214,7 @@ export class Forks {
   /** Lifts or sets down. */
   act(t) {
     if (!t.task) this.seek(t); const { now } = t; if (t.task || !now?.ready || now.problem) return false; t.stopping = false;
-    t.task = now.up ? { up: now.up, two: now.two } : { down: now.down, k: 0 }; return true;
+    t.task = now.head ? { head: true, up: now.up, down: now.down, k: 0 } : now.up ? { up: now.up, two: now.two } : { down: now.down, k: 0 }; return true;
   }
   /** The load was changed: what the player bumps into goes along. */
   changed(t) { this.trucks.heap(t); t.bulk(); }
@@ -184,28 +224,33 @@ export class Forks {
       if (t.driver && !task) { if ((t.wait = (t.wait ?? 0) - dt) <= 0) { t.wait = 0.08; this.seek(t); } } else if (!task) t.now = null; else t.wait = 0;      // it looks around twelve times a second
       if (task?.up) {
         t.goal = task.up.y - t.pos.y;
-        if (Math.abs(t.lift - t.goal) < 0.01) {      // the fork is under it: it comes along from here
+        if (Math.abs(t.lift - t.goal) < 0.01 && task.head) {
+          const { up } = task, { side, ahead } = this.off(t, up, SEAT), way = Math.cos(up.to - t.heading) < 0 ? -1 : 1, has = up.take(); t.bears = { kind: up.kind, has: { ...has }, way }; t.slip = { x: side, z: ahead, turn: round(up.turn - t.heading), k: 1 }; t.task = t.pick = t.now = null; t.wear();
+        } else if (Math.abs(t.lift - t.goal) < 0.01) {      // the fork is under it: it comes along from here
           const { two } = task, all = [...task.up.all, ...(two?.all ?? [])], frame = { x: task.up.x, z: task.up.z, y: task.up.y, turn: nearest(t.heading, task.up.turn) }; task.up.take(task.up.all); two?.take(two.all); t.from = { x: frame.x, z: frame.z, y: frame.y };
           t.load = all.map(o => { const { id, ...it } = into(frame, o); return it; }); for (const o of t.load) if (isPart(o.kind) || isLong(o.kind)) { o.turn = round(o.turn); if (Math.abs(Math.abs(o.turn) - Math.PI) < 0.02) o.turn = 0; }
           const { side, ahead } = this.off(t, frame); t.slip = { x: side, z: ahead, turn: round(frame.turn - t.heading), k: 1 }; t.task = null; t.aim = null; this.changed(t);
         }
       } else if (task?.down) {
         const { down } = task; task.k = Math.min(1, task.k + dt / 0.5); const high = down.y - t.pos.y; t.goal = task.k < 1 ? Math.max(t.lift, high + 0.06) : high;
-        if (task.k === 1 && Math.abs(t.lift - high) < 0.01) {
+        if (task.k === 1 && Math.abs(t.lift - high) < 0.01 && task.head) {
+          const { kind, has, way } = t.bears; t.bears = t.task = t.slip = t.pick = t.now = null; t.wear(); down.put(kind, has, down.turn + (way > 0 ? 0 : Math.PI));
+        } else if (task.k === 1 && Math.abs(t.lift - high) < 0.01) {
           const list = t.load.map(o => outOf(down, o)); t.load = []; t.task = null; t.slip = null; this.changed(t); down.put(list); t.aim = { x: down.x, z: down.z, y: down.y };
         }
       }
-      if (t.driver || t.task) { const was = t.lift, step = RAISE * dt * (1 + Math.max(0, Math.abs((t.goal ?? 0) - t.lift) - 1) * 0.5); t.lift += Math.max(-step, Math.min(step, (t.goal ?? 0) - t.lift)); if (t.lift !== was && t.load.length) t.bulk(); }
+      if (t.driver || t.task) { const was = t.lift, step = RAISE * dt * (1 + Math.max(0, Math.abs((t.goal ?? 0) - t.lift) - 1) * 0.5); t.lift += Math.max(-step, Math.min(step, (t.goal ?? 0) - t.lift)); if (t.lift !== was && (t.load.length || t.bears)) t.bulk(); }
       t.fork.position.y = t.lift; { const out = Math.max(0, t.lift - 1.05); t.slides.forEach((s, i) => { s.position.y = out * (i + 1) / STAGES; s.visible = out > 0 || !i; }); }
-      if (t.task?.down) { const { side, ahead } = this.off(t, t.task.down), k = smooth(t.task.k); cargo.position.set(side * k, 0, seatOf(t.load) + ahead * k); cargo.rotation.y = round(t.task.down.turn - t.heading) * k; }
-      else if (t.slip) { t.slip.k = Math.max(0, t.slip.k - dt / 0.4); const { x, z, turn } = t.slip, k = smooth(t.slip.k); cargo.position.set(x * k, 0, seatOf(t.load) + z * k); cargo.rotation.y = turn * k; if (!k) t.slip = null; }
-      else { cargo.position.set(0, 0, seatOf(t.load)); cargo.rotation.y = 0; }
+      if (t.task?.down) { const { side, ahead } = this.off(t, t.task.down), k = smooth(t.task.k); cargo.position.set(side * k, 0, this.seat(t) + ahead * k); cargo.rotation.y = round(t.task.down.turn - t.heading) * k; }
+      else if (t.slip) { t.slip.k = Math.max(0, t.slip.k - dt / 0.4); const { x, z, turn } = t.slip, k = smooth(t.slip.k); cargo.position.set(x * k, 0, this.seat(t) + z * k); cargo.rotation.y = turn * k; if (!k) t.slip = null; }
+      else { cargo.position.set(0, 0, this.seat(t)); cargo.rotation.y = 0; }
     }
     this.show(this.trucks.list.find(t => t.driver && t.model.fork));
   }
   /** A see-through block shows what would be lifted, or where the load would stand. */
   show(t) {
     const now = t?.now, on = !!now?.ready && Math.abs(t.speed) < 2; this.box.visible = on; if (!on) return;
+    if (now.head) { const at = now.up ?? now.down; this.box.position.set(at.x, at.y + LIFTED.high / 2 + 0.02, at.z); this.box.rotation.y = at.turn; this.box.scale.set(4.05, LIFTED.high + 0.05, 1.36); this.box.material = now.problem ? BLOCKED : GHOST; return; }
     const list = now.up ? [...now.up.all, ...(now.two?.all ?? [])].map(o => into({ ...now.up }, o)) : t.load, at = now.up ?? now.down; let x0 = 0, x1 = 0, z0 = 0, z1 = 0, top = 0;
     for (const o of list) { top = Math.max(top, o.y + highOf(o.kind)); if (o.kind !== 'pallet' && !isLong(o.kind)) continue; const [w, l] = footOf(o.kind), sin = Math.abs(Math.sin(o.turn)), cos = Math.abs(Math.cos(o.turn)), a = w * cos + l * sin, b = w * sin + l * cos; x0 = Math.min(x0, o.x - a); x1 = Math.max(x1, o.x + a); z0 = Math.min(z0, o.z - b); z1 = Math.max(z1, o.z + b); }
     const mid = outOf(at, { kind: 'pallet', x: (x0 + x1) / 2, z: (z0 + z1) / 2, y: top / 2, turn: 0 }); this.box.position.set(mid.x, mid.y + 0.01, mid.z); this.box.rotation.y = mid.turn; this.box.scale.set(x1 - x0 + 0.05, top + 0.03, z1 - z0 + 0.05); this.box.material = now.problem ? BLOCKED : GHOST;

@@ -2,7 +2,7 @@
 // in the one runs into the other by itself: from the tap of an oil pump, or from a barrel, into a barrel, the tank of a vehicle or a
 // generator that runs on fuel, a tanker, or crude oil into the tank of a refinery, sulfur into that of a powder mill. The clicking itself is in main.js.
 // A well with a tap on it gives water without end, s says on which side the tap is.
-// An end is { type, o }: 'well', 'trough' for a water trough, whose taps work like those of a well, 'pump' or 'gen' from power.js, 'vat' for the tank of a refinery from halls.js, 'out' for one of the tanks for what it made, where s says which one, 'truck', for what it drives on, 'cargo' for the long tank of a tanker, or 'barrel', which also has kit and c when it stands on the vehicle c. s: which side of it the hose is on.
+// An end is { type, o }: 'well', 'trough' for a water trough, whose taps work like those of a well, 'pump' or 'gen' from power.js, 'vat' for the tank of a refinery from halls.js, 'out' for one of the tanks for what it made, where s says which one, 'truck', for a fuel tank of a vehicle, where s is its number, 'cargo' for the long tank of a tanker, or 'barrel', which also has kit and c when it stands on the vehicle c. s: which side of it the hose is on.
 import * as THREE from 'three';
 import { groundAt } from './world.js';
 import { BARREL, barrelOf, inBarrel, LIQUIDS, LITRES } from './items.js';
@@ -17,8 +17,8 @@ const RUBBER = new THREE.MeshLambertMaterial({ color: '#26252a' }), COPPER = new
 const CUFF = new THREE.CylinderGeometry(0.05, 0.05, 0.15, 8), LUMP = new THREE.SphereGeometry(0.058, 8, 6); CUFF.rotateX(Math.PI / 2); CUFF.translate(0, 0, 0.05);
 const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), at = (o, x, z) => ({ x: o.x + Math.cos(o.turn) * x + Math.sin(o.turn) * z, z: o.z - Math.sin(o.turn) * x + Math.cos(o.turn) * z });
 /** Which side of a thing a place is on, 1 or -1: across it for a vehicle, along it for the others. */
-const sideOf = (e, p) => { const { o } = e, dx = p.x - o.x, dz = p.z - o.z; return (e.type === 'truck' || e.type === 'cargo' || e.type === 'vat' ? dx * Math.cos(o.turn) - dz * Math.sin(o.turn) : dx * Math.sin(o.turn) + dz * Math.cos(o.turn) - (e.type === 'pump' ? TAP[2] : 0)) < 0 ? -1 : 1; };
-const same = (a, b) => !!a && !!b && a.o === b.o && a.type === b.type && (a.type !== 'out' && a.type !== 'well' && a.type !== 'trough' || a.s === b.s);
+const sideOf = (e, p) => { const { o } = e, dx = p.x - o.x, dz = p.z - o.z; return (e.type === 'cargo' || e.type === 'vat' ? dx * Math.cos(o.turn) - dz * Math.sin(o.turn) : dx * Math.sin(o.turn) + dz * Math.cos(o.turn) - (e.type === 'pump' ? TAP[2] : 0)) < 0 ? -1 : 1; };
+const same = (a, b) => !!a && !!b && a.o === b.o && a.type === b.type && (a.type !== 'out' && a.type !== 'truck' && a.type !== 'well' && a.type !== 'trough' || a.s === b.s);
 /** Which of the tanks for fuel, bitumen and sulfur an end is on: the side says it. */
 const nth = e => OUTS.findIndex(o => o.side === e.s);
 
@@ -32,7 +32,7 @@ export class Hoses {
   save() { const about = e => [e.type, ...[e.c ? e.c.x : e.o.x, e.c ? e.c.z : e.o.z].map(v => Math.round(v * 1000) / 1000), e.s, ...(e.type === 'barrel' ? [e.c ? e.c.load.indexOf(e.o) : e.o.y, e.c ? 1 : 0] : [])]; return this.list.map(h => [about(h.a), about(h.b)]); }
   /** The end that was saved, or undefined. */
   find([type, x, z, s, more, on]) {
-    const near = o => [o, o.was].some(p => p && Math.hypot(p.x - x, p.z - z) < 0.12); if (type === 'truck') { const o = this.trucks.list.find(near); return o && { type, o, s }; }
+    const near = o => [o, o.was].some(p => p && Math.hypot(p.x - x, p.z - z) < 0.12); if (type === 'truck') { const o = this.trucks.list.find(near), i = o && (o.tankOrder.includes(s) ? s : o.tankOrder[0]); return i === undefined || o.hasCan(i) ? undefined : { type, o, s: i }; }
     if (type === 'cargo') { const o = this.tankers.find(near); return o && { type, o, s }; }
     if (type === 'well') { const o = this.wells.list.find(near); if (!o) return undefined; if (!o.taps.length) { s = s === -1 ? -1 : 1; this.wells.mount({ w: o, side: s }); } return { type, o, s: o.taps.includes(s) ? s : o.taps[0] }; }      // at first a hose went on wells without a tap: that one is given
     if (type === 'trough') { const o = this.troughs.list.find(near); return o?.taps.includes(s) ? { type, o, s } : undefined; }
@@ -52,15 +52,15 @@ export class Hoses {
 
   // ---------- its ends ----------
   /** Whether what an end is on is still there. */
-  there(e) { return e.type === 'barrel' ? !!inBarrel(e.o.kind) && (e.c ? e.kit.list.includes(e.c) && e.c.load.includes(e.o) : this.items.loose.includes(e.o)) : e.type === 'truck' ? this.trucks.list.includes(e.o) : e.type === 'cargo' ? this.tankers.includes(e.o) : e.type === 'well' ? this.wells.list.includes(e.o) && e.o.taps.includes(e.s) : e.type === 'trough' ? this.troughs.list.includes(e.o) && e.o.taps.includes(e.s) : e.type === 'vat' || e.type === 'out' ? this.vats.includes(e.o) : this.power.list.includes(e.o) && this.power.done(e.o); }
+  there(e) { return e.type === 'barrel' ? !!inBarrel(e.o.kind) && (e.c ? e.kit.list.includes(e.c) && e.c.load.includes(e.o) : this.items.loose.includes(e.o)) : e.type === 'truck' ? this.trucks.list.includes(e.o) && e.o.tankOrder.includes(e.s) : e.type === 'cargo' ? this.tankers.includes(e.o) : e.type === 'well' ? this.wells.list.includes(e.o) && e.o.taps.includes(e.s) : e.type === 'trough' ? this.troughs.list.includes(e.o) && e.o.taps.includes(e.s) : e.type === 'vat' || e.type === 'out' ? this.vats.includes(e.o) : this.power.list.includes(e.o) && this.power.done(e.o); }
   /** Where a barrel stands, wherever that is. */
   spot(e) { if (!e.c) return e.o; const top = e.kit.topOf(e.c); return { ...e.kit.place(e.c, e.o.x, e.o.z + top.mid), y: e.c.group.position.y + top.high + e.o.y }; }
   /** Where a hose is fixed, and which way it leaves from there: { x, y, z, dx, dz }. to: a place it goes to. */
   plug(e, to) {
     if (e.type === 'barrel') { const p = this.spot(e), d = apart(p, to) || 1, dx = (to.x - p.x) / d, dz = (to.z - p.z) / d; return { x: p.x + dx * 0.25, y: p.y + 0.6, z: p.z + dz * 0.25, dx, dz }; }
     if (e.type === 'well') return this.wells.tapAt(e.o, e.s); if (e.type === 'trough') return this.troughs.tapAt(e.o, e.s);
+    if (e.type === 'truck') { const { o } = e, [x, y, z, , across, r] = o.root.userData.tankAt[e.s], w = Math.sign(x) || 1, sin = Math.sin(o.turn), cos = Math.cos(o.turn); return { ...(across ? o.point(x, z - r + 0.02) : o.point(x + w * (r - 0.02), z)), y: o.heightAt(z) + y, dx: across ? -sin : cos * w, dz: across ? -cos : -sin * w }; }
     const { o } = e, s = e.s ?? sideOf(e, to), sin = Math.sin(o.turn), cos = Math.cos(o.turn);
-    if (e.type === 'truck') { const { hw, mid, fork } = o.model, p = at(o, s * (hw - 0.02), fork ? -0.6 : mid); return { ...p, y: o.group.position.y + (fork ? 0.7 : 0.78), dx: cos * s, dz: -sin * s }; }
     if (e.type === 'cargo') return { ...o.tapAt(s), dx: cos * s, dz: -sin * s };
     if (e.type === 'vat') return { ...at(o, VAT.x + s * (VAT.r + 0.42), VAT.z), y: o.group.position.y + VAT.tap * 0.9, dx: cos * s, dz: -sin * s };
     if (e.type === 'out') { const t = OUTS[nth(e)]; return { ...at(o, t.x, t.z + t.r + 0.42), y: o.group.position.y + t.tap * 0.9, dx: sin, dz: cos }; }
@@ -71,7 +71,7 @@ export class Hoses {
     const out = []; for (const o of this.power.list) if ((o.plan.pumps || o.plan.liquid) && this.power.done(o)) { const e = { type: o.plan.pumps ? 'pump' : 'gen', o, s: 1 }; e.s = sideOf(e, pos); const p = this.plug(e, pos); if (apart(p, pos) < 2.8) out.push([e, o.plan.pumps ? [p, { ...p, y: p.y + 0.25 }] : this.power.points(o)]); }
     for (const o of this.vats) if (apart(o, pos) < 7) { const e = { type: 'vat', o }; e.s = sideOf(e, pos); const p = this.plug(e, pos); if (apart(p, pos) < 2.8) out.push([e, [p, { ...p, y: p.y + 0.25 }, ...[0.5, 1, 1.4].flatMap(u => [-0.5, 0, 0.5].map(d => ({ ...at(o, VAT.x + e.s * VAT.r * 0.8, VAT.z + d), y: o.group.position.y + u })))]]); }
     for (const o of this.vats) if (o.goods && apart(o, pos) < 7) for (const t of OUTS) { const e = { type: 'out', o, s: t.side }, p = this.plug(e, pos); if (apart(p, pos) < 2.8) out.push([e, [p, { ...p, y: p.y + 0.25 }, ...[0.45, 0.9, 1.3].flatMap(u => [-0.3, 0, 0.3].map(d => ({ ...at(o, t.x + d, t.z + t.r * 0.8), y: o.group.position.y + u })))]]); }
-    for (const t of this.trucks.list) if (t.done && !t.driver && Math.hypot(t.x - pos.x, t.z - pos.z) < 7) { const points = [...t.model.vessel ? [] : this.trucks.points(t), ...this.trucks.cab(t)]; if (points.some(p => apart(p, pos) < 2.4)) { const e = { type: 'truck', o: t }; e.s = sideOf(e, pos); out.push([e, points]); } }
+    for (const t of this.trucks.list) if (t.done && !t.driver && Math.hypot(t.x - pos.x, t.z - pos.z) < 7) for (const i of t.tankOrder) if (!t.hasCan(i) && t.atTank(i, pos)) { const points = t.fuelPoints(i); if (points.some(p => apart(p, pos) < 2.6)) out.push([{ type: 'truck', o: t, s: i }, points]); }
     for (const o of this.tankers) if (!(o.truck ?? o).driver && Math.hypot(o.x - pos.x, o.z - pos.z) < 11) { const points = o.tankPoints; if (points.some(p => apart(p, pos) < 2.6)) { const e = { type: 'cargo', o }; e.s = sideOf(e, pos); out.push([e, points]); } }
     for (const { w, side } of this.wells.tapsNear(pos, true)) out.push([{ type: 'well', o: w, s: side }, this.wells.tapPoints({ w, side })]);
     for (const { w, side } of this.troughs.tapsNear(pos, true)) out.push([{ type: 'trough', o: w, s: side }, this.troughs.tapPoints({ w, side })]);
@@ -80,7 +80,7 @@ export class Hoses {
     for (const kit of this.kits) for (const c of kit.list) if (Math.hypot(c.x - pos.x, c.z - pos.z) < 12) for (const o of c.load ?? []) if (inBarrel(o.kind)) barrel({ type: 'barrel', o, kit, c });
     return out;
   }
-  nameOf(e) { return e.type === 'barrel' ? 'barrel' : e.type === 'well' ? 'tap of the well' : e.type === 'trough' ? 'water trough' : e.type === 'pump' ? 'tap of the oil pump' : e.type === 'gen' ? 'fuel generator' : e.type === 'vat' ? `tank of the ${e.o.plan.machines[0].name}` : e.type === 'out' ? `${OUTS[nth(e)].kind} tank of the refinery` : e.o.model.name; }
+  nameOf(e) { return e.type === 'barrel' ? 'barrel' : e.type === 'well' ? 'tap of the well' : e.type === 'trough' ? 'water trough' : e.type === 'pump' ? 'tap of the oil pump' : e.type === 'gen' ? 'fuel generator' : e.type === 'vat' ? `tank of the ${e.o.plan.machines[0].name}` : e.type === 'out' ? `${OUTS[nth(e)].kind} tank of the refinery` : e.type === 'truck' ? `fuel tank of the ${e.o.model.name}` : e.o.model.name; }
   /** What is in an end, in words. */
   text(e) {
     if (e.type === 'well') return 'A well never runs dry'; if (e.type === 'trough') return this.troughs.text(e.o); if (e.type === 'pump') return `${(e.o.oil * LITRES).toLocaleString('en-US')} of ${(TANK * LITRES).toLocaleString('en-US')} L of crude oil`; if (e.type === 'gen') return this.power.tankText(e.o); if (e.type === 'vat') return `${(e.o.crude * LITRES).toLocaleString('en-US')} of ${(VAT.most * LITRES).toLocaleString('en-US')} L of ${LIQUIDS[this.vatKind(e)].name}`; if (e.type === 'out') { const i = nth(e); return `${(e.o.goods[i] * LITRES).toLocaleString('en-US')} of ${(OUTS[i].most * LITRES).toLocaleString('en-US')} L of ${LIQUIDS[OUTS[i].kind].name}`; } if (e.type === 'cargo') return e.o.liquidText; if (e.type === 'truck') return this.trucks.tankText(e.o);
@@ -93,7 +93,7 @@ export class Hoses {
   /** Two ends as [where it comes from, where it goes]. The first one that was clicked is emptied, when both would do. */
   sorted(a, b) { const last = e => e.type === 'truck' || e.type === 'gen' || e.type === 'vat' || e.type === 'trough', first = e => e.type === 'pump' || e.type === 'out' || e.type === 'well'; return last(a) && !last(b) || first(b) && !first(a) || !last(a) && !last(b) && !first(a) && !this.gives(a) && this.gives(b) ? [b, a] : [a, b]; }
   /** Turns two ends to the sides that face each other. */
-  face(a, b) { const free = e => e.type !== 'out' && e.type !== 'well' && e.type !== 'trough'; if (free(a)) a.s = sideOf(a, this.where(b)); if (free(b)) b.s = sideOf(b, this.where(a)); }
+  face(a, b) { const free = e => e.type !== 'truck' && e.type !== 'out' && e.type !== 'well' && e.type !== 'trough'; if (free(a)) a.s = sideOf(a, this.where(b)); if (free(b)) b.s = sideOf(b, this.where(a)); }
   /** Why a hose can't go between two ends, or null. */
   why(x, y, quiet) {
     const [a, b] = this.sorted(x, y); if (!quiet) this.face(a, b); const d = apart(this.plug(a, this.where(b)), this.plug(b, this.where(a))); if (a.type === 'pump' && b.type === 'pump') return 'A hose can’t go from pump to pump'; if (b.type === 'pump' || b.type === 'out' || b.type === 'well') return 'Both of these only give something out'; if (a.type === 'trough' || b.type === 'trough' && ['truck', 'gen', 'vat'].includes(a.type)) return 'The trough needs water, from a well, a tanker or a barrel'; if (a.type === 'vat' || b.type === 'vat' && (a.type === 'truck' || a.type === 'gen')) return this.vatKind(a.type === 'vat' ? a : b) === 'oil' ? 'The refinery needs crude oil, from an oil pump, a tanker or a barrel' : 'The powder mill needs sulfur, from a refinery, a tanker or a barrel'; if (a.type === 'truck' || a.type === 'gen') return 'One end has to go to a barrel or a tanker with fuel';
@@ -104,6 +104,8 @@ export class Hoses {
     if (what && has && what !== has) return `There is ${LIQUIDS[has].name} in the ${b.type === 'barrel' ? 'other barrel' : this.nameOf(b)}`; return d > HOSE ? `Too far, ${d.toFixed(0)} m. A hose reaches ${HOSE} m` : null;
   }
   where(e) { return e.type === 'barrel' ? this.spot(e) : e.o; }
+  /** Whether one is on a fuel tank of a vehicle, or on number i of those. */
+  onTank(t, i) { return this.list.some(h => [h.a, h.b].some(e => e.type === 'truck' && e.o === t && (i === undefined || e.s === i))); }
   between(a, b) { return this.list.find(h => same(h.a, a) && same(h.b, b) || same(h.a, b) && same(h.b, a)) ?? null; }
 
   // ---------- hanging there ----------
@@ -125,7 +127,7 @@ export class Hoses {
   /** The hose that is being laid, from the first end to a place. */
   show(to, ok) {
     if (this.trial) { this.scene.remove(this.trial); this.trial.geometry.dispose(); this.trial = null; } if (!this.from || !to) return;
-    if (to.dx === undefined && this.from.type !== 'out' && this.from.type !== 'well' && this.from.type !== 'trough') this.from.s = sideOf(this.from, to); const p = this.plug(this.from, to), q = to.dx === undefined ? { ...to, dx: 0, dz: 0 } : to; this.trial = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(this.way(p, q), false, 'centripetal'), STEPS, THICK * 0.8, 5), ok ? GOOD : BAD); this.scene.add(this.trial);
+    if (to.dx === undefined && this.from.type !== 'truck' && this.from.type !== 'out' && this.from.type !== 'well' && this.from.type !== 'trough') this.from.s = sideOf(this.from, to); const p = this.plug(this.from, to), q = to.dx === undefined ? { ...to, dx: 0, dz: 0 } : to; this.trial = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(this.way(p, q), false, 'centripetal'), STEPS, THICK * 0.8, 5), ok ? GOOD : BAD); this.scene.add(this.trial);
   }
   /** The hose that the middle of the view is on, close to the player: { hose, x, y, z }, or null. off(point): how far the look passes from a point. */
   aimed(pos, off) {
@@ -133,7 +135,7 @@ export class Hoses {
   }
 
   // ---------- what runs through it ----------
-  room(e, what) { if (e.type === 'trough') return what === 'water' && e.o.water <= LITRES_IN - LITRES; if (e.type === 'vat') return what === this.vatKind(e) && e.o.crude < VAT.most; if (e.type === 'cargo') { const { kind, n } = e.o.liquid; return n < e.o.model.vessel.most && (e.o.model.vessel.takes?.includes(what) ?? true) && (!n || kind === what); } if (e.type === 'barrel') { const { kind, n } = inBarrel(e.o.kind); return n < BARREL && (!n || kind === what); } return what === 'fuel' && (e.type === 'gen' ? e.o.plan.most - e.o.fuel : e.o.model.litres - e.o.fuel) >= LITRES - 1e-6; }
+  room(e, what) { if (e.type === 'trough') return what === 'water' && e.o.water <= LITRES_IN - LITRES; if (e.type === 'vat') return what === this.vatKind(e) && e.o.crude < VAT.most; if (e.type === 'cargo') { const { kind, n } = e.o.liquid; return n < e.o.model.vessel.most && (e.o.model.vessel.takes?.includes(what) ?? true) && (!n || kind === what); } if (e.type === 'barrel') { const { kind, n } = inBarrel(e.o.kind); return n < BARREL && (!n || kind === what); } return what === 'fuel' && (e.type === 'gen' ? e.o.plan.most - e.o.fuel : e.o.roomIn(e.s)) >= LITRES - 1e-6; }
   /** Whether something runs through one now. */
   flows(h) { const what = this.gives(h.a); return !!what && this.stock(h.a) > 0 && this.room(h.b, what); }
   turn(e, kind, n) { const now = barrelOf(kind, n); if (e.c) e.kit.turnInto(e.c, e.o, now); else { e.o.kind = now; this.items.stale = true; } }
@@ -145,7 +147,7 @@ export class Hoses {
       if (b.type === 'vat') return this.halls.pump(b.o, n); if (b.type === 'cargo') return this.fill(b.o, what, b.o.liquid.n + n);
     } else less(1);
     if (b.type === 'trough') return this.troughs.pour(b.o, LITRES);
-    if (b.type === 'barrel') this.turn(b, what, inBarrel(b.o.kind).n + 1); else (b.type === 'gen' ? this.power : this.trucks).refuel(b.o, barrelOf('fuel', 1));
+    if (b.type === 'barrel') this.turn(b, what, inBarrel(b.o.kind).n + 1); else if (b.type === 'truck') b.o.pourTank(b.s, LITRES); else this.power.refuel(b.o, barrelOf('fuel', 1));
   }
   /** What it says when someone looks at one. */
   about(h) { const what = this.gives(h.a), into = this.text(h.b); return !what || !this.stock(h.a) ? `Hose: nothing comes out of the ${this.nameOf(h.a)}. ${into}` : this.flows(h) ? `Hose: ${LIQUIDS[what].name} is running. ${into}` : `Hose: the ${this.nameOf(h.b)} is full`; }

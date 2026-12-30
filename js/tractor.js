@@ -21,7 +21,7 @@ export function buildTractor(has, ghost) {
   piece('beam', 1); box(C.dark, 1.1, 0.24, 0.26, 0, BIG, rear); box(C.dark, 1.0, 0.12, 0.14, 0, TYRE + 0.02, front); box(C.dark, 0.5, 0.36, 0.1, 0, 0.72, 1.86);
   piece('hitch', 0); box(C.dark, 0.14, 0.1, 0.62, 0, 0.52, -1.42); add(new THREE.SphereGeometry(0.07, 8, 6), C.metal, 0, 0.6, hitches.trailer.at);
   piece('tank', 0); fuel(-0.37, 0.52, 0.3, 0.15, 0.6);
-  piece('engine', 0); motor({ y: 0.78, z: 1.12, w: 0.46, h: 0.5, l: 0.94, grid: { y: 1, z: 1.74, w: 0.48, h: 0.34 } }); add(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8), C.metal, -0.27, 1.8, 0.46); add(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 8), C.dark, -0.27, 1.72, 0.46);      // the exhaust stands behind the bonnet
+  piece('engine', 0); motor({ y: 0.78, z: 1.01, w: 0.46, h: 0.5, l: 0.68, grid: { y: 1, z: 1.74, w: 0.48, h: 0.34 }, turbo: [0, 1.1, 1.55, 0.95, true] }); add(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 8), C.metal, -0.27, 1.8, 0.46); add(new THREE.CylinderGeometry(0.06, 0.06, 0.34, 8), C.dark, -0.27, 1.72, 0.46);      // the exhaust stands behind the bonnet
 
   // Three panels: the bonnet, the platform with the mudguards, and the cab
   piece('panel', 0); slab(C.green, [[0.3, 1.04], [0.3, 1.5], [0.56, 1.483], [0.56, 1.04]], 0.72);

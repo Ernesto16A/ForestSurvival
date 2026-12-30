@@ -2,14 +2,14 @@
 // is a list of { kind, x, z, y, turn }, measured from the middle of the top. x: across it, z: along it, y: how high above it.
 import * as THREE from 'three';
 import { Heap, isBulk, massOf } from './bulk.js';
-import { towering, baseOf, bears, borne, FULL_PILE, fullPile, footOf, handItem, highOf, isHeavy, isLong, isMass, isPart, isPiled, isRowed, isSnap, isTool, layDown, layersOf, onPallets, packed, pitchOf, placesOn, STACKS, stacked, struck } from './items.js';
+import { towering, baseOf, bears, borne, FULL_PILE, fullPile, footOf, handItem, highOf, isHeavy, isLong, isMass, isPart, isPiled, isRowed, isSnap, isTool, layDown, layersOf, onPallets, packed, packPoint, PLACES, pitchOf, placesOn, STACKS, stacked, struck } from './items.js';
 
 export const ROOM = 24, SIZE = { log: 2.6, wheel: 4, engine: 8, beam: 0.625, panel: 2, tank: 4, hitch: 2, pallet: 4, crate: 6, barrel: 3 };       // what fits on a handcart: nine logs fill it, or 24 small things. A pallet of 32 beams takes as much as one of 20 planks
 const sizeOf = kind => SIZE[baseOf(kind)] ?? 1, THICK = 0.32;      // THICK: a log
-const FLAT = { stick: 0.07, stone: 0.15, axe: 0.08, hammer: 0.13, shovel: 0.07, pickaxe: 0.09, ironaxe: 0.08, ironhammer: 0.13, ironshovel: 0.07, ironpickaxe: 0.09, ironhoe: 0.15, steelaxe: 0.08, steelhammer: 0.13, steelshovel: 0.07, steelpickaxe: 0.09, steelhoe: 0.15, sword: 0.06, ironsword: 0.06, steelsword: 0.06, circuit: 0.06, screen: 0.06, can: 0.36, bucket: 0.36, waterbucket: 0.36, canister: 0.36, hose: 0.12, sapling: 0.13, berry: 0.2, ore: 0.17, copperore: 0.17, sand: 0.12, zincore: 0.17, coal: 0.14, wool: 0.17, meat: 0.09, cooked: 0.09, shears: 0.06, hoe: 0.15, wheat: 0.11, seeds: 0.16, corn: 0.1, carrot: 0.09, berries: 0.09, potato: 0.1, baked: 0.11, cornseed: 0.16, egg: 0.11, friedegg: 0.05, feather: 0.04, bow: 0.06, arrow: 0.04, iron: 0.09, copper: 0.09, wire: 0.09, cable: 0.1, steel: 0.09, rubber: 0.1, plastic: 0.1, glass: 0.1, gunpowder: 0.18, plank: 0.05, pistol: 0.06, rifle: 0.06, pistolmag: 0.05, riflemag: 0.06 };           // how thick small things are when they lie on each other
+const FLAT = { stick: 0.07, stone: 0.15, axe: 0.08, hammer: 0.13, shovel: 0.07, pickaxe: 0.09, ironaxe: 0.08, ironhammer: 0.13, ironshovel: 0.07, ironpickaxe: 0.09, ironhoe: 0.15, steelaxe: 0.08, steelhammer: 0.13, steelshovel: 0.07, steelpickaxe: 0.09, steelhoe: 0.15, sword: 0.06, ironsword: 0.06, steelsword: 0.06, circuit: 0.06, turbo: 0.22, screen: 0.06, can: 0.36, bucket: 0.36, waterbucket: 0.36, canister: 0.36, hose: 0.12, backpack: 0.2, sapling: 0.13, berry: 0.2, ore: 0.17, copperore: 0.17, sand: 0.12, zincore: 0.17, coal: 0.14, wool: 0.17, meat: 0.09, cooked: 0.09, shears: 0.06, hoe: 0.15, wheat: 0.11, seeds: 0.16, corn: 0.1, carrot: 0.09, berries: 0.09, potato: 0.1, baked: 0.11, cornseed: 0.16, egg: 0.11, friedegg: 0.05, feather: 0.04, bow: 0.06, arrow: 0.04, iron: 0.09, copper: 0.09, wire: 0.09, cable: 0.1, steel: 0.09, rubber: 0.1, plastic: 0.1, glass: 0.1, gunpowder: 0.18, plank: 0.05, pistol: 0.06, rifle: 0.06, pistolmag: 0.05, riflemag: 0.06 };           // how thick small things are when they lie on each other
 
 /** What may lie on the boards of a flatbed: everything that is big enough. Small things go there in crates, logs on pallets. */
-const NO_LOGS = 'Logs only go on a flatbed on pallets', bulky = kind => isPart(kind) || isLong(kind);
+const NO_LOGS = 'Logs only go on a flatbed on pallets', bulky = kind => isPart(kind) || isLong(kind) || kind === 'backpack';
 
 /** What carries things has x, z, turn, load, a group in the scene, and a body in it that the load is drawn in. */
 export class Tops {
@@ -31,10 +31,12 @@ export class Tops {
       const { kind } = it, i = n[kind] = (n[kind] ?? 0) + 1, on = it === this.marked;
       if (!c.pools[kind]) { const o = handItem(kind), p = c.pools[kind] = new THREE.InstancedMesh(o.geometry, o.material, Math.ceil((top.most ?? top.room) / Math.min(1, sizeOf(kind)))); p.setColorAt(0, color); p.castShadow = p.receiveShadow = true; p.frustumCulled = false; (c.cargo ?? c.body).add(p); }
       const p = c.pools[kind], low = layDown(kind, it.turn, e);
-      p.setMatrixAt(i - 1, m.compose(at.set(it.x, top.base + it.y + low, it.z + (c.cargo ? 0 : top.mid)), q.setFromEuler(e), size.setScalar(on ? 1.08 : 1))); p.setColorAt(i - 1, color.setScalar(on ? 1.9 : 1));
+      p.setMatrixAt(i - 1, m.compose(at.set(it.x, top.base + it.y + low, it.z + (c.cargo ? 0 : top.mid)), q.setFromEuler(e), size.setScalar(kind === 'backpack' && this.snaps ? 0.001 : on ? 1.08 : 1))); p.setColorAt(i - 1, color.setScalar(on ? 1.9 : 1));
       p.count = i; p.visible = p.instanceMatrix.needsUpdate = p.instanceColor.needsUpdate = true;
     }
   }
+  /** An open backpack on it, as seen from the world. */
+  packFrame(c, it) { const top = this.topOf(c); return { ...this.place(c, it.x, it.z + top.mid), y: c.group.position.y + top.high + it.y, turn: this.along(c) + it.turn }; }
   /** Marks the thing that the crosshair is on, or nothing. */
   mark(it) { if (it === this.marked) return; const was = this.marked; this.marked = it; for (const c of this.list) if (c.load.includes(was) || c.load.includes(it)) this.heap(c); }
   /** What a recipe still needs on top, as [kind, how many it takes]. */
@@ -155,5 +157,5 @@ export class Tops {
   /** The pallet or crate on top that the middle of the view is on, or null. planks: those count too. */
   facing(c, camera, planks = false) { const { mid, high } = this.topOf(c); return struck(camera, c.load.filter(it => isSnap(it.kind) || planks && isRowed(it.kind)).map(it => ({ kind: it.kind, ...this.place(c, it.x, it.z + mid), y: c.group.position.y + high + it.y, turn: isLong(it.kind) ? -this.along(c) : this.along(c), own: it })))?.it.own ?? null; }
   /** Points of a thing on top to aim at. */
-  pointsOf(c, it) { if (this.topOf(c).bulk) return []; if (isPiled(it.kind) && highOf(it.kind) > 0.6) return [0.15, 0.4, 0.65].map(y => ({ ...this.place(c, it.x, it.z + this.topOf(c).mid), y: c.group.position.y + this.topOf(c).high + it.y + y })); return (isPart(it.kind) ? (footOf(it.kind)[1] > 0.6 ? [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] : [-0.6, 0, 0.6]).map(d => d * footOf(it.kind)[1]) : isLong(it.kind) ? [-0.85, -0.42, 0, 0.42, 0.85] : isBulk(it.kind) || it.kind === 'wool' || it.kind === 'seeds' || it.kind === 'cornseed' || it.kind === 'potato' || it.kind === 'baked' || it.kind === 'egg' || it.kind === 'feather' || it.kind === 'friedegg' ? [0] : [-0.25, 0, 0.25]).map(d => ({ ...this.place(c, it.x - Math.sin(it.turn) * d, it.z + Math.cos(it.turn) * d + this.topOf(c).mid), y: c.group.position.y + this.topOf(c).high + it.y + (isPart(it.kind) ? highOf(it.kind) * 0.6 : isHeavy(it.kind) ? 0.24 : 0.05) })); }
+  pointsOf(c, it) { if (it.kind === 'backpack' && this.snaps) return PLACES.map((_, p) => packPoint(this.packFrame(c, it), p)); if (this.topOf(c).bulk) return []; if (isPiled(it.kind) && highOf(it.kind) > 0.6) return [0.15, 0.4, 0.65].map(y => ({ ...this.place(c, it.x, it.z + this.topOf(c).mid), y: c.group.position.y + this.topOf(c).high + it.y + y })); return (isPart(it.kind) ? (footOf(it.kind)[1] > 0.6 ? [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9] : [-0.6, 0, 0.6]).map(d => d * footOf(it.kind)[1]) : isLong(it.kind) ? [-0.85, -0.42, 0, 0.42, 0.85] : isBulk(it.kind) || it.kind === 'wool' || it.kind === 'seeds' || it.kind === 'cornseed' || it.kind === 'potato' || it.kind === 'baked' || it.kind === 'egg' || it.kind === 'feather' || it.kind === 'friedegg' ? [0] : [-0.25, 0, 0.25]).map(d => ({ ...this.place(c, it.x - Math.sin(it.turn) * d, it.z + Math.cos(it.turn) * d + this.topOf(c).mid), y: c.group.position.y + this.topOf(c).high + it.y + (isPart(it.kind) ? highOf(it.kind) * 0.6 : isHeavy(it.kind) ? 0.24 : 0.05) })); }
 }

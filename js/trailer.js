@@ -6,7 +6,7 @@ import { bench, C, LAYERS, STAKE, TYRE, weld } from './truck.js';
 import { buildClaw, buildLoader } from './tractor.js';
 import { BOOM, buildBoom, SPRAYER } from './sprayer.js';
 import { buildCultivator, buildSeeder, CULTIVATOR, DRILL, SEEDER } from './seeders.js';
-import { buildCornHead, buildHeadTrailer, buildRootHead, buildWheatHead, CORN_HEAD, CRADLE, HEAD_TRAILER, loadHead, ROOT_HEAD, WHEAT_HEAD } from './harvester.js';
+import { buildCornHead, buildHeadTrailer, buildRootHead, buildWheatHead, CORN_HEAD, CRADLE, HEAD_RACK, HEAD_TRAILER, POSTS, buildHeadRack, LIFTED, loadHead, loadRack, SHELVES, ROOT_HEAD, WHEAT_HEAD } from './harvester.js';
 import { contact, semisNear, Vehicle } from './vehicle.js';
 import { apart, board, grab, guide, put, rampOf } from './ramps.js';
 
@@ -206,6 +206,9 @@ export const TRAILERS = {
   headtrailer: { name: 'header trailer', like: 'trailer', cradle: true, gentle: 0.5, parts: HEAD_TRAILER, build: buildHeadTrailer, bar: CRADLE.bar, most: 1.22, tyre: TYRE, hull: [-1.4, -0.5, 0.5, 1.4], r: 0.75, bars: [2.46, 2.96, 3.46], shell: [{ mid: 0, hw: 1.04, hl: 2.05, low: 0.2, high: 1.75 }], mid: 0, hw: 1.04, hl: 2.07, boxes: [{ z: 2.98, hl: 0.98, hw: 0.07, top: 0.62 }, { z: 0, hl: 2.0, hw: 0.7, top: 0.55 }],
     aim: [rowOf(-1.7, 1.7, 5), 0.6], spots: [rowOf(-1.7, 1.7, 3), [2.5, 3.2, CRADLE.bar]], from: 'Back a vehicle up to the drawbar to hitch it', rack: 'dolly', hitches: {}, rim: 0.62, top: null, bed: null },
   // sides: circles stand in for it beside each other.
+  // Neither is the rack for headers. shelves: how high they are, stack: what lies on each one: { kind, has, way: 1 when it points to the front, or -1 }, or null.
+  headrack: { name: 'header rack', shelves: SHELVES, parts: HEAD_RACK, build: buildHeadRack, bar: 1, most: 0, tyre: TYRE, hull: [POSTS], sides: [-1.5, -0.5, 0.5, 1.5], r: 0.18, bars: [], shell: [{ mid: POSTS, hw: 1.3, hl: 0.1, low: 0, high: 3.7 }], mid: 0, hw: 2, hl: 0.9, boxes: [{ z: POSTS, hl: 0.08, hw: 1.3, top: 3.7 }], rim: 3.7,
+    aim: [[POSTS, 0], 1.1], spots: [[POSTS, 0, 0.5], []], from: 'A forklift puts headers on it', rack: 'dolly', hitches: {}, top: null, bed: null },
   wheathead: { name: 'wheat header', parts: WHEAT_HEAD, build: buildWheatHead, bar: 1, most: 0, tyre: TYRE, hull: [0.2], sides: [-1.5, -0.5, 0.5, 1.5], r: 0.5, bars: [], shell: [{ mid: 0.25, hw: 2, hl: 0.55, low: 0, high: 1.2 }], mid: 0.25, hw: 2, hl: 0.55, boxes: [{ z: 0.2, hl: 0.5, hw: 1.98, top: 1.2 }], rim: 1.2,
     aim: [[0, 0.4], 0.5], spots: [[0, 0.4], []], from: 'Drive a harvester up to it from behind to put it on', rack: 'dolly', hitches: {}, top: null, bed: null },
   cornhead: { name: 'corn header', parts: CORN_HEAD, build: buildCornHead, bar: 1, most: 0, tyre: TYRE, hull: [0.2], sides: [-1.5, -0.5, 0.5, 1.5], r: 0.5, bars: [], shell: [{ mid: 0.25, hw: 2, hl: 0.55, low: 0, high: 1.0 }], mid: 0.25, hw: 2, hl: 0.55, boxes: [{ z: 0.2, hl: 0.5, hw: 1.98, top: 1.0 }], rim: 1.0,
@@ -228,8 +231,8 @@ export class Trailer extends Vehicle {
     this.dress();
   }
   /** Shows the parts that are there. */
-  dress() { this.root?.removeFromParent(); this.build(); this.pools = null; if (this.model.cradle) loadHead(this); this.swing(0); this.place(0); }
-  bears = null;
+  dress() { this.root?.removeFromParent(); this.build(); this.pools = null; if (this.model.cradle) loadHead(this); if (this.model.shelves) loadRack(this); this.swing(0); this.place(0); }
+  bears = null; stack = [null, null, null];
   get begun() { return Object.keys(this.model.parts).some(k => this.has[k] > 0); }
   /** The truck that pulls it, also when others are in between, or null. */
   get truck() { return this.front instanceof Trailer ? this.front.truck : this.front; }
@@ -252,7 +255,9 @@ export class Trailer extends Vehicle {
   }
   get tongue() { return this.point(0, this.model.bar); }
   /** Circles that others run into while it stands still. */
-  circles() { const { hull, bed } = this, { r, bars } = this.model; return hull.flatMap(l => (this.model.sides ?? [0]).map(s => [s, l])).map(at => ({ ...this.point(...at), r, top: this.bears ? 1.6 : bed?.rim ?? this.model.rim ?? 0.9, truck: this })).concat(bars.map(l => ({ ...this.point(0, l), r: 0.13, top: 0.63, truck: this }))); }
+  circles() {
+    if (this.model.shelves) return [-1.2, -0.6, 0, 0.6, 1.2].map(s => ({ ...this.point(s, POSTS), r: 0.18, top: this.pos.y + 3.7, truck: this })).concat(this.stack.flatMap((s, i) => s ? [-1.5, -0.5, 0.5, 1.5].map(x => ({ ...this.point(x, 0), r: 0.5, low: this.pos.y + SHELVES[i], top: this.pos.y + SHELVES[i] + LIFTED.high, truck: this })) : []));
+    const { hull, bed } = this, { r, bars } = this.model; return hull.flatMap(l => (this.model.sides ?? [0]).map(s => [s, l])).map(at => ({ ...this.point(...at), r, top: this.bears ? 1.6 : bed?.rim ?? this.model.rim ?? 0.9, truck: this })).concat(bars.map(l => ({ ...this.point(0, l), r: 0.13, top: 0.63, truck: this }))); }
   /** The hitch of a truck or trailer that this kind goes on, see MODELS in truck.js, or undefined. */
   hook(truck) { return truck.model.hitches?.[this.model.like ?? this.kind]; }
   /** Whether a truck, or a trailer, has the hitch on that this kind needs. */
@@ -319,7 +324,7 @@ export class Trailer extends Vehicle {
   place(rolled, dt) {
     const { bar } = this.model, p = this.tongue; if (this.model.fixed && this.front) this.carry(); else this.restOn(0, { at: bar, y: this.front ? this.front.heightAt(this.hook(this.front).at) : this.floorAt(p.x, p.z) }, rolled, dt);
     const v = this.truck ? Math.min(1, Math.abs(this.truck.speed) / 8) : 0;
-    this.body.position.y = Math.sin(this.time * 15 + 1) * Math.sin(this.time * 6.1) * 0.025 * v;
+    this.body.position.y = Math.sin(this.time * 15 + 1) * Math.sin(this.time * 6.1) * 0.012 * v;
     this.body.rotation.z = this.truck ? this.truck.roll * 0.8 : 0;
     for (const s of this.spins) s.rotation.x += rolled / this.model.tyre;
   }

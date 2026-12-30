@@ -7,17 +7,19 @@ import { BLOCKED, GHOST } from './fires.js';
 import { barrelOf, handItem, inBarrel, inCrate, LITRES, unpacked } from './items.js';
 import { box, CREAM, drum, KNOB, knob, merge, SOLID } from './shapes.js';
 import { founded, layBases, noBase } from './silos.js';
+import { dressLamp, LAMP, LAMP_PIECES, Lamps } from './lamps.js';
 import { dressPump, HALF, PLUG, PUMP, PUMP_PIECES, PUMP_POINTS, PUMP_SOLID, pumpText, runPump, TILES, toPump } from './oil.js';
 
-/** What makes or carries electricity. cost: what it is built from. burns, most: what a generator runs on, and how much of that it holds: another kind of generator only needs an entry here and its shapes in PIECES. each: how much of that one made thing takes, 1 if left out. liquid: it is poured in from a barrel or a canister, and counted in litres. base: it stands on a stone foundation. tiles: the middles of its foundations, when there are more. pumps: it brings up oil, see oil.js, and uses electricity like a machine. */
+/** What makes or carries electricity. cost: what it is built from. burns, most: what a generator runs on, and how much of that it holds: another kind of generator only needs an entry here and its shapes in PIECES. each: how much of that one made thing takes, 1 if left out. liquid: it is poured in from a barrel or a canister, and counted in litres. base: it stands on a stone foundation. tiles: the middles of its foundations, when there are more. post: it carries cables, on two knobs. light: it shines at night, see lamps.js. pumps: it brings up oil, see oil.js, and uses electricity like a machine. */
 export const KINDS = {
   generator: { name: 'Generator', cost: { iron: 8, wire: 6, plank: 4 }, burns: 'coal', most: 24, base: true },
   fuelgen: { name: 'Fuel generator', cost: { engine: 1, tank: 1, wire: 6, plank: 4 }, burns: 'fuel', most: 200, each: 5, liquid: true, base: true },
-  pole: { name: 'Power pole', cost: { log: 1 } },
+  pole: { name: 'Power pole', cost: { log: 1 }, post: true },
+  lamp: { name: 'Light pole', cost: LAMP, post: true, light: true },
   pump: { name: 'Oil pump', cost: PUMP, base: true, tiles: TILES, pumps: true },
 };
 /** How long a wire can be, in metres, and how far down it hangs. */
-export const REACH = 10; const ARM = 3.2, SAG = 0.045, RINGS = 12, THIN = 0.017, THICK = 0.027, WORDS = { iron: 'iron bars', wire: 'copper wires', plank: 'planks', log: 'log', beam: 'frame beams', steel: 'steel bars', engine: 'engine', tank: 'fuel tank' }, EVERY = 0.4;      // ARM: how far away a wire can be cut, seen from above. EVERY: how often it is looked at what changed, in seconds
+export const REACH = 10; const ARM = 3.2, SAG = 0.045, RINGS = 12, THIN = 0.017, THICK = 0.027, WORDS = { iron: 'iron bars', wire: 'copper wires', plank: 'planks', log: 'log', beam: 'frame beam', glass: 'glass', steel: 'steel bars', engine: 'small engine', tank: 'medium fuel tank' }, EVERY = 0.4;      // ARM: how far away a wire can be cut, seen from above. EVERY: how often it is looked at what changed, in seconds
 const WOOD = '#7a573a', PALE = '#8f6a47', TEAL = '#2c7486', STEEL = '#565f66', DARK = '#3b4247', COPPER = '#c46a3c', RED = '#b8432c', BOARD = '#c99a5f', YELLOW = '#c98f2c';
 const WIRE = new THREE.MeshLambertMaterial({ color: '#b5602f' }), CABLE = new THREE.MeshLambertMaterial({ color: '#33343b' }), GOOD = new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), BAD = new THREE.MeshBasicMaterial({ color: '#ff5a48' });
 /** What someone hears who comes to a pole with wire. */
@@ -48,7 +50,7 @@ PIECES.fuelgen = {
   tank: [[...[-0.4, 0.12].map(x => [box(0.06, 0.2, 0.36, x, 0.94, 0), DARK]), [drum(0.24, 0.8, -0.14, 1.22, 0, 14, 'x'), RED], ...[-0.42, 0.14].map(x => [drum(0.25, 0.05, x, 1.22, 0, 14, 'x'), DARK]), [drum(0.06, 0.08, -0.3, 1.48, 0, 10), CREAM], ...[1, -1].map(s => [box(0.12, 0.34, 0.03, -0.12, 1.22, s * 0.245), DARK])]],
 };
 const LEVEL = merge([1, -1].map(s => [box(0.07, 0.28, 0.02, 0, 0.14, s * 0.256), '#e2a72e']));      // how much fuel is in it, seen in the glass of its tank
-PIECES.pump = PUMP_PIECES;
+PIECES.pump = PUMP_PIECES; PIECES.lamp = LAMP_PIECES;
 /** The wheel of a generator, which turns while it is used. */
 const WHEEL = merge([[drum(0.4, 0.07, 0, 0, 0, 16, 'x'), DARK], [drum(0.31, 0.08, 0, 0, 0, 16, 'x'), RED], [drum(0.07, 0.12, 0, 0, 0, 8, 'x'), CREAM], ...[0, 1, 2, 3].map(i => { const g = new THREE.BoxGeometry(0.095, 0.6, 0.05); g.rotateX(i * Math.PI / 4); return [g, CREAM]; })]);
 const PUFF = new THREE.IcosahedronGeometry(0.15, 0), SMOKE = new THREE.MeshLambertMaterial({ color: '#77736f', transparent: true, opacity: 0.45, depthWrite: false, flatShading: true }), PUFFS = 5, LUMPS = 8;
@@ -72,7 +74,7 @@ const tilesOf = o => (KINDS[o.kind].tiles ?? [[0, 0]]).map(([a, b]) => { const p
 const plug = o => o.kind === 'pump' ? at(o, PLUG[0], PLUG[2]) : o;
 
 /** Whether something round would stand in one. A generator keeps to its foundation, so that a wall can stand on the edge. */
-function clash(kind, o, p, r) { const q = own(o, p); if (kind === 'pump') return Math.max(Math.abs(q.x) - HALF[0], Math.abs(q.z) - HALF[1]) < Math.min(r, 0.6) * 0.8 - 0.01; return kind === 'pole' ? Math.hypot(q.x, q.z) < r + 0.16 : Math.hypot(Math.max(0, Math.abs(q.x) - 0.88), Math.max(0, Math.abs(q.z) - 0.55)) < Math.max(0.02, r - 0.02); }
+function clash(kind, o, p, r) { const q = own(o, p); if (kind === 'pump') return Math.max(Math.abs(q.x) - HALF[0], Math.abs(q.z) - HALF[1]) < Math.min(r, 0.6) * 0.8 - 0.01; return KINDS[kind].post ? Math.hypot(q.x, q.z) < r + 0.16 : Math.hypot(Math.max(0, Math.abs(q.x) - 0.88), Math.max(0, Math.abs(q.z) - 0.55)) < Math.max(0.02, r - 0.02); }
 /** A wire whose ends can be moved: a thin tube of four sides. */
 function strand(material) {
   const g = new THREE.BufferGeometry(), index = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RINGS + 1) * 12), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((RINGS + 1) * 12), 3));
@@ -94,21 +96,21 @@ const smaller = s => s.kind !== 'pump' || s.six ? s : { ...s, ...(p => ({ x: Mat
 
 export class Power {
   /** list: generators and poles. wires: { a, b, kind, mesh }, each from one of those or a machine to another, kind: 'wire' or 'cable'. halls: where the machines are. from: what a wire was begun at. drop(kind, place): puts a wire on the ground whose end is gone. */
-  constructor(scene, saved, { calm, houses, halls, items, drop }) { Object.assign(this, { scene, calm, houses, halls, items, drop, list: [], wires: [], from: null, wait: 0, nets: null }); this.own = own; this.trial = strand(GOOD); this.trial.visible = false; this.trial.frustumCulled = false; scene.add(this.trial); this.reset(saved); }
+  constructor(scene, saved, { calm, houses, halls, items, drop }) { Object.assign(this, { scene, calm, houses, halls, items, drop, list: [], wires: [], from: null, wait: 0, nets: null }); this.own = own; this.trial = strand(GOOD); this.trial.visible = false; this.trial.frustumCulled = false; scene.add(this.trial); this.lamps = new Lamps(this); scene.onBeforeRender = (r, s, camera) => this.lamps.show(camera); this.reset(saved); }
   reset(saved) {
     for (const o of this.list) this.scene.remove(o.group); for (const w of this.wires) this.unhang(w); this.list = (saved?.list ?? []).map(s => this.make(smaller(s))); this.wires = []; this.from = null; this.settle();
     const find = ([x, z]) => [...this.list, ...this.machines()].find(o => apart(o, { x, z }) < 0.1 || o.was && apart(o.was, { x, z }) < 0.1); for (const [p, q, kind] of saved?.wires ?? []) { const a = find(p), b = find(q); if (a && b) this.join(a, b, kind === 'cable' || this.poled(a, b) ? 'cable' : 'wire'); }      // in older games there were wires on poles: those are cables now
   }
-  save() { return { list: this.list.map(({ kind, x, z, turn, have, fuel, oil, paid, set }) => ({ kind, x, z, turn, have: { ...have }, ...(fuel && { fuel }), ...(oil && { oil }), ...(paid && { paid }), ...(set && { set }), ...(KINDS[kind].pumps && { six: true }) })), wires: this.wires.map(w => [[w.a.x, w.a.z], [w.b.x, w.b.z], ...(w.kind === 'cable' ? ['cable'] : [])]) }; }
+  save() { return { list: this.list.map(({ kind, x, z, turn, have, fuel, oil, paid, set, lit, off }) => ({ kind, x, z, turn, have: { ...have }, ...(fuel && { fuel }), ...(oil && { oil }), ...(paid && { paid }), ...(set && { set }), ...(lit && { lit }), ...(off && { off }), ...(KINDS[kind].pumps && { six: true }) })), wires: this.wires.map(w => [[w.a.x, w.a.z], [w.b.x, w.b.z], ...(w.kind === 'cable' ? ['cable'] : [])]) }; }
   /** have: what was brought so far. fuel: how much coal is in it. set: a number that it shares with the foundation it was placed with. size: how much it is running, spin: how far its wheel turned.
    *  For a pump: oil: how much is in its tank, in tens of litres, paid: for how much more the last coal lasts, filling: the barrel under its pipe. */
-  make({ kind, x, z, turn = 0, have = {}, fuel = 0, oil = 0, paid = 0, set, was }) {
-    const o = { kind, plan: KINDS[kind], x, z, turn, have: { ...have }, fuel, set, was, size: 0, spin: 0, used: 0, ...(KINDS[kind].pumps && { oil, paid, rise: 0, pour: 0, look: 0, filling: null, aim: null }), group: new THREE.Group() }; o.group.position.set(x, groundAt(x, z), z); o.group.rotation.y = turn; this.dress(o); this.scene.add(o.group); return o;
+  make({ kind, x, z, turn = 0, have = {}, fuel = 0, oil = 0, paid = 0, set, was, lit = false, off = false }) {
+    const o = { kind, plan: KINDS[kind], x, z, turn, have: { ...have }, fuel, set, was, size: 0, spin: 0, used: 0, lit, off, bright: 0, share: 0, ...(KINDS[kind].pumps && { oil, paid, rise: 0, pour: 0, look: 0, filling: null, aim: null }), group: new THREE.Group() }; o.group.position.set(x, groundAt(x, z), z); o.group.rotation.y = turn; this.dress(o); this.scene.add(o.group); return o;
   }
   dress(o) {
-    o.group.clear(); o.wheel = o.puffs = o.lumps = o.level = o.rig = null;
+    o.group.clear(); o.wheel = o.puffs = o.lumps = o.level = o.rig = o.shine = null;
     for (const real of [true, false]) { const g = shape(o.kind, o.have, real); if (!g) continue; const m = new THREE.Mesh(g, real ? SOLID : GHOST); m.castShadow = m.receiveShadow = real; o.group.add(m); }
-    if (this.done(o) && o.plan.pumps) return dressPump(o); if (!this.done(o) || !o.plan.burns) return;
+    if (this.done(o) && o.plan.pumps) return dressPump(o); if (this.done(o) && o.plan.light) return dressLamp(o); if (!this.done(o) || !o.plan.burns) return;
     o.wheel = new THREE.Mesh(WHEEL, SOLID); o.wheel.position.set(0.84, 0.6, 0); o.wheel.castShadow = true; o.puffs = new THREE.Group(); for (let i = 0; i < PUFFS; i++) o.puffs.add(new THREE.Mesh(PUFF, SMOKE)); o.puffs.visible = false;
     if (o.plan.liquid) { o.level = new THREE.Mesh(LEVEL, SOLID); o.level.position.set(-0.12, 1.08, 0); o.group.add(o.wheel, o.puffs, o.level); return this.fill(o); }
     o.lumps = new THREE.Group(); for (let i = 0; i < LUMPS; i++) { const m = handItem(o.plan.burns); m.position.set(-0.18 + (i % 3 - 1) * 0.15, 1.2 + Math.floor(i / 6) * 0.1, (Math.floor(i / 3) % 2 - 0.5) * 0.2); if (i > 5) m.position.x += 0.07; m.rotation.y = i * 1.7; o.lumps.add(m); }
@@ -131,9 +133,9 @@ export class Power {
   add(o, kind) { if (this.done(o)) { o.fuel++; this.fill(o); return; } o.have[kind] = (o.have[kind] ?? 0) + 1; this.dress(o); this.settle(); this.nets = null; }
   left(o) {
     const { name, cost, burns, most } = o.plan; if (!this.founded(o)) return `${name}: finish the stone ${o.plan.tiles ? 'foundations' : 'foundation'} under it first`;
-    if (!this.done(o)) return `${name}: ${Object.entries(cost).map(([k, n]) => `${o.have[k] ?? 0} of ${n} ${WORDS[k]}`).join(', ')}`;
-    if (o.plan.pumps) return pumpText(o, this); const wired = this.ends(o).length, runs = this.machinesOf(o).length; if (!burns) return wired ? `${name}, ${wired} ${wired === 1 ? 'cable' : 'cables'}` : `${name}. Click it with a cable in your hand`;
-    return `${name}: ${o.fuel} of ${most} ${o.plan.liquid ? `L${this.lasts(o) ? `, enough for ${this.lasts(o)} ${this.lasts(o) === 1 ? 'thing' : 'things'}` : ''}` : burns}. ${runs ? `It powers ${runs} ${runs === 1 ? 'machine' : 'machines'}` : 'Connect it with wire, or with cables over poles'}`;
+    if (!this.done(o)) return `${name}: ${Object.entries(cost).map(([k, n]) => `${o.have[k] ?? 0} of ${n} ${n === 1 && k === 'wire' ? 'copper wire' : WORDS[k]}`).join(', ')}`;
+    if (o.plan.pumps) return pumpText(o, this); const wired = this.ends(o).length, runs = this.machinesOf(o).length, lamps = this.net(o)?.lamps ?? 0; if (o.plan.light) return this.lamps.text(o); if (!burns) return wired ? `${name}, ${wired} ${wired === 1 ? 'cable' : 'cables'}` : `${name}. Click it with a cable in your hand`;
+    return `${name}: ${o.fuel} of ${most} ${o.plan.liquid ? `L${this.lasts(o) ? `, enough for ${this.lasts(o)} ${this.lasts(o) === 1 ? 'thing' : 'things'}` : ''}` : burns}. ${runs || lamps ? `It powers ${[runs && `${runs} ${runs === 1 ? 'machine' : 'machines'}`, lamps && `${lamps} light ${lamps === 1 ? 'pole' : 'poles'} (${o.plan.liquid ? `${lamps * o.plan.each} L` : `${lamps} coal`} a night)`].filter(Boolean).join(' and ')}` : 'Connect it with wire, or with cables over poles'}`;
   }
   /** Takes it away and gives what it was made of. Its wires come down by themselves, see sweep. */
   remove(o) { this.scene.remove(o.group); this.list.splice(this.list.indexOf(o), 1); if (this.from === o) this.from = null; this.settle(); this.sweep(); return { ...o.have, ...(o.fuel && !o.plan.liquid && { [o.plan.burns]: o.fuel }) }; }
@@ -147,8 +149,8 @@ export class Power {
   blockers(x, z, turn, things, kind = 'generator') { return [...obstaclesNear(x, z).filter(o => !(o.house && o.top < 0.5)), ...things.map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => clash(kind, { x, z, turn }, o, o.r)); }
   check(kind, x, z, turn, things) {
     // A pole stands on a corner of the grid, so up to four tiles meet there. Outside at the corner of a house it is not under the roof, and the ends of the walls are no trouble.
-    const tile = v => Math.floor(v / 2) * 2 + 1, around = [-0.1, 0.1].flatMap(a => [-0.1, 0.1].map(b => [tile(x + a), tile(z + b)])), corner = kind === 'pole' && !(x % 2) && !(z % 2);
-    if (kind === 'pole' && around.every(([a, b]) => [1 / 3, 2 / 3, 1, 2, 3].some(l => this.houses.has('floor', a, b, l) || this.houses.has('roof', a, b, l)))) return 'There is a roof or a floor above';
+    const tile = v => Math.floor(v / 2) * 2 + 1, around = [-0.1, 0.1].flatMap(a => [-0.1, 0.1].map(b => [tile(x + a), tile(z + b)])), corner = KINDS[kind].post && !(x % 2) && !(z % 2);
+    if (KINDS[kind].post && around.every(([a, b]) => [1 / 3, 2 / 3, 1, 2, 3].some(l => this.houses.has('floor', a, b, l) || this.houses.has('roof', a, b, l)))) return 'There is a roof or a floor above';
     if (KINDS[kind].tiles) {
       const all = tilesOf({ kind, x, z, turn }), has = (type, l) => all.some(([a, b]) => this.houses.has(type, a, b, l)); if ([1 / 3, 2 / 3, 1, 2, 3].some(l => has('floor', l) || has('roof', l))) return 'It needs the open sky above it';
       if (this.houses.list.some(p => !p.level && !['base', 'stairs'].includes(p.type) && clash(kind, { x, z, turn }, p, 0))) return 'A wall is in the way'; const no = all.reduce((no, [a, b]) => no ?? (this.area(a, b) || this.halls.why(a, b)), null); if (no) return no;
@@ -170,10 +172,10 @@ export class Power {
   between(a, b) { return this.wires.find(w => w.a === a && w.b === b || w.a === b && w.b === a) ?? null; }
   /** Where a wire that goes to a place is fixed: on the side of a pole that is closer. */
   knob(o, to) {
-    const y = o.group.position.y; if (o.plan.burns) return { ...at(o, 0.5, 0), y: y + 1.645 + KNOB }; if (o.kind === 'pump') return { ...at(o, PLUG[0], PLUG[2]), y: y + PLUG[1] }; if (o.kind === 'pole') { const s = own(o, to).x < 0 ? -1 : 1; return { ...at(o, s * 0.42, 0.1), y: y + 3.02 + KNOB }; }
+    const y = o.group.position.y; if (o.plan.burns) return { ...at(o, 0.5, 0), y: y + 1.645 + KNOB }; if (o.kind === 'pump') return { ...at(o, PLUG[0], PLUG[2]), y: y + PLUG[1] }; if (o.plan.post) { const s = own(o, to).x < 0 ? -1 : 1; return { ...at(o, s * 0.42, 0.1), y: y + 3.02 + KNOB }; }
     const [px, py, pz] = ON[o.plan.unit] ?? [0, 1.7, 0]; return { ...at(o, px, pz), y: y + py + KNOB };
   }
-  poled(...ends) { return ends.some(o => o?.kind === 'pole'); }
+  poled(...ends) { return ends.some(o => o?.plan.post); }
   /** Why it can't go from one to another, or null. cable: whether there is a cable for it, and not only wire. */
   why(a, b, cable) { const d = apart(plug(a), plug(b)); return this.poled(a, b) && !cable ? ONLY : d > REACH ? `Too far, ${d.toFixed(0)} m. It reaches ${REACH} m` : null; }
   join(a, b, kind = 'wire') { const w = { a, b, kind, mesh: strand(kind === 'cable' ? CABLE : WIRE), knobs: [] }; for (const o of [a, b]) if (!this.list.includes(o)) { const m = new THREE.Mesh(FOOT, SOLID); w.knobs.push([m, o]); this.scene.add(m); } this.wires.push(w); this.scene.add(w.mesh); this.stretch(w); this.nets = null; }
@@ -201,7 +203,7 @@ export class Power {
   /** All that hangs together with something, as { gens, machines }. */
   net(o) {
     if (!this.nets) { this.nets = new Map(); const next = new Map(); for (const { a, b } of this.wires) for (const [p, q] of [[a, b], [b, a]]) next.has(p) ? next.get(p).push(q) : next.set(p, [q]);
-      for (const from of next.keys()) if (!this.nets.has(from)) { const all = [from], net = { gens: [], machines: [] }; this.nets.set(from, net); for (let i = 0; i < all.length; i++) for (const n of next.get(all[i])) if (!this.nets.has(n)) { this.nets.set(n, net); all.push(n); } for (const n of all) if (!this.list.includes(n) || n.plan.pumps) net.machines.push(n); else if (n.plan.burns) net.gens.push(n); } }
+      for (const from of next.keys()) if (!this.nets.has(from)) { const all = [from], net = { gens: [], machines: [], lamps: 0 }; this.nets.set(from, net); for (let i = 0; i < all.length; i++) for (const n of next.get(all[i])) if (!this.nets.has(n)) { this.nets.set(n, net); all.push(n); } for (const n of all) if (!this.list.includes(n) || n.plan.pumps) net.machines.push(n); else if (n.plan.burns) net.gens.push(n); else if (n.plan.light && !n.off) net.lamps++; } }
     return this.nets.get(o) ?? null;
   }
   machinesOf(o) { return this.net(o)?.machines ?? []; }
@@ -221,6 +223,7 @@ export class Power {
       this.wait = EVERY; this.sweep();
       for (const o of this.list) if (o.plan.burns && this.done(o) && o.fuel < o.plan.most) { const it = this.crate(o); if (it && o.plan.liquid) { const now = this.refuel(o, barrelOf('fuel', 1)); if (now) { it.kind = barrelOf('fuel', inBarrel(it.kind).n - 1); this.items.stale = true; } } else if (it) { it.kind = unpacked(it.kind); this.items.stale = true; o.fuel++; this.fill(o); } }
     }
+    this.lamps.update(dt, pos, far);
     for (const w of this.wires) w.mesh.visible = Math.min(apart(w.a, pos), apart(w.b, pos)) < far;
     const pace = this.calm ? 0.35 : 1; for (const o of this.list) if (o.rig) { o.group.visible = apart(o, pos) < far + 6; runPump(o, dt, this, this.calm); }
     for (const o of this.list) {

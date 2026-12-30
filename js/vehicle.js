@@ -1,6 +1,8 @@
 // What the trucks and the trailers share: how they run into each other, the row they stand in and the tailgate at the back.
+import * as THREE from 'three';
 import { groundAt, obstaclesNear, wheelAt } from './world.js';
-import { LIQUIDS, LITRES } from './items.js';
+import { handItem, LIQUIDS, LITRES, TANKS } from './items.js';
+import { GHOST } from './fires.js';
 import { fuse } from './fuse.js';
 import { draw, dropPicture, makeDisplay, makePicture, TALL, WIDE } from './displays.js';
 import { floorOf, foldRamp, holds, ridersOf, slices } from './ramps.js';
@@ -32,9 +34,44 @@ export function partsOf(parts, has) {
   if (late.length && Object.keys(parts).every(k => k === 'hitch' || late.includes(k) || all[k] >= parts[k])) for (const k of late) all[k] = parts[k];
   return all;
 }
+const DRIP = 0.25, TILT = 1.7;      // DRIP: seconds for a litre out of a canister, TILT: how far it leans over
 export class Vehicle {
-  /** Whether it can be used. Hitches can go on later: without one it just can't pull anything. */
-  get done() { const { parts } = this.model; return Object.keys(parts).every(k => k === 'hitch' || this.has[k] >= parts[k]); }
+  /** Whether it is finished. The engine and the fuel tanks go in after that, and a hitch can: without one it just can't pull anything. */
+  get done() { const { parts } = this.model; return Object.keys(parts).every(k => k === 'hitch' || k === 'engine' || k === 'tank' || this.has[k] >= parts[k]); }
+  // motorless: there is no engine in it, like in every new one. It can't be driven then. mould: the ghost of its engine then.
+  motorless = false; mould = null;
+  // motorKind: which size its engine is.
+  motorKind = 'engine';
+  // turbo: whether its engine has one. snail: the ghost of it when not.
+  turbo = false; snail = null;
+  // tanksOff: the numbers of the fuel tanks that aren't on it.
+  tanksOff = [];
+  // fitted: the kind of each fuel tank, where it isn't the one of the middle size.
+  fitted = [];
+  tankKind(i) { return this.fitted[i] ?? 'tank'; }
+  /** The numbers of the fuel tanks that are on it, in the order in which they are used and filled: of two the left one, number 1, comes first. */
+  get tankOrder() { return Array.from({ length: this.model.parts.tank ?? 0 }, (_, i) => i).filter(i => !this.tanksOff.includes(i) && (this.tanksOff.length || i < this.has.tank)).reverse(); }
+  /** Their kinds. */
+  get tanksOn() { return this.tankOrder.map(i => this.tankKind(i)).reverse(); }
+  // litresIn: the fuel in each tank. fuel: all of it. Less of it comes out of the first tank that has some, more goes into the first one with room.
+  litresIn = [];
+  get fuel() { return this.tankOrder.reduce((n, i) => n + (this.litresIn[i] ?? 0), 0); }
+  set fuel(v) {
+    const order = this.tankOrder, all = this.litresIn; if (!order.length) return; if (!(v > 0)) { for (const i of order) all[i] = 0; return; } let more = v - this.fuel;
+    for (const i of order) { const now = all[i] ?? 0, d = more < 0 ? -Math.min(now, -more) : Math.min(more, Math.max(0, TANKS[this.tankKind(i)].litres - now)); all[i] = now + d; more -= d; } if (more > 0) all[order[0]] += more;
+  }
+  /** How many litres those hold, and how many iron bars more they are made of than ones of the middle size. */
+  get roomy() { return this.tanksOn.reduce((n, kind) => n + TANKS[kind].litres, 0); }
+  get tankIron() { return this.tanksOn.reduce((n, kind) => n + TANKS[kind].iron, 0) - (this.model.parts.tank ?? 0) * TANKS.tank.iron; }
+  /** How much fuel fits. One tank can bring more than fits in another kind of vehicle, that counts until it is used up. */
+  get tankful() { return Math.max(this.roomy, Math.ceil(this.fuel)); }
+  /** What is missing to drive, in words, or null. */
+  get misses() { return this.motorless ? 'engine' : this.tanksOff.length && this.tanksOff.length === this.model.parts.tank ? 'fuel tank' : null; }
+  /** All of that together, for: it has no ... */
+  get without() { return [this.motorless && 'engine', this.model.parts.tank && !this.tankOrder.length && 'fuel tank'].filter(Boolean).join(' and no '); }
+  /** Takes fuel tank number i off with the fuel in it: gives how many litres. Puts one on, with what is in it. */
+  dropTank(i) { const n = this.model.parts.tank - this.tanksOff.length, litres = Math.floor((this.litresIn[i] ?? 0) + 0.05); this.litresIn[i] = 0; this.tanksOff.push(i); this.has.tank = n - 1; return litres; }
+  fitTank(i, litres = 0, kind = 'tank') { this.fitted[i] = kind; this.tanksOff = this.tanksOff.filter(k => k !== i); this.has.tank++; this.litresIn[i] = litres; }
   /** Whether a hitch can still go on. */
   get lacks() { return this.has.hitch < this.model.parts.hitch; }
   /** Of two hitches only the second one is on. */
@@ -51,9 +88,36 @@ export class Vehicle {
   unmount(i) { this.gap = this.has.hitch === 2 && i === 0; this.has.hitch--; }
   /** Puts its pieces together. */
   build() {
-    const { done, ghost } = this; Object.assign(this, this.model.build({ ...this.has, mounts: i => this.mounts(i) }, ghost)); this.group.add(this.root); if (this.gauge) this.setGauge(true);
+    const { done, ghost } = this; Object.assign(this, this.model.build({ ...this.has, motorKind: this.motorKind, turbo: this.turbo, fitted: this.fitted.map((kind, i) => this.tanksOff.includes(i) ? 'tank' : kind), ...(this.motorless && { motorless: true, engine: +done }), ...(this.tanksOff.length && { tanksOff: this.tanksOff }), mounts: i => this.mounts(i) }, ghost)); this.group.add(this.root); if (this.gauge) this.setGauge(true);
     this.spare = []; if (done) this.root.traverse(m => { if (m.material === ghost) { m.visible = false; this.spare.push(m); } });
+    this.mould = this.root.userData.mould ?? null; if (this.mould) { this.mould.visible = false; this.root.add(this.mould); }
+    this.snail = this.root.userData.snail ?? null; if (this.snail) { this.snail.visible = false; this.root.add(this.snail); }
+    for (const g of this.root.userData.tanks ?? []) if (g) { g.visible = false; this.root.add(g); }
+    this.hangCans();
     for (const s of this.spins ?? this.wheels ?? []) fuse(s.spin ?? s, [], true);
+  }
+  // cans: the litres in the canister on each fuel tank that has one. They run into that tank, and nobody can drive until it is taken off. canGhosts: where one could go.
+  cans = []; canGhosts = []; dripped = 0;
+  /** How much still fits in fuel tank number i, and pours some litres in there: gives how many went in. */
+  roomIn(i) { return Math.max(0, TANKS[this.tankKind(i)].litres - (this.litresIn[i] ?? 0)); }
+  pourTank(i, n) { const m = Math.min(n, this.roomIn(i)); this.litresIn[i] = (this.litresIn[i] ?? 0) + m; return m; }
+  hasCan(i) { return this.cans[i] !== undefined && this.cans[i] !== null; }
+  get canned() { return this.cans.some((n, i) => this.hasCan(i)); }
+  setCan(i, litres = null) { this.cans[i] = litres; this.dripped = 0; this.hangCans(); }
+  /** Puts the canisters where they are: upside down beside the cap of the tank, with the spout in it. */
+  hangCans() {
+    for (const m of [...this.canGhosts, ...this.canMeshes ?? []]) m?.removeFromParent(); this.canGhosts = []; this.canMeshes = [];
+    for (const i of this.tankOrder) {
+      const [x, y, z, , across, r] = this.root.userData.tankAt[i], s = Math.sign(x) || 1, make = () => { const o = new THREE.Group(), tilt = new THREE.Group(), m = handItem('canister'); m.position.set(0, 0.006, -0.131); tilt.rotation.x = TILT; tilt.add(m); o.add(tilt); o.position.set(across ? x : x + s * r * 0.8, y + r * 0.8, across ? z - r * 0.8 : z); o.rotation.y = across ? 0 : -s * Math.PI / 2; return [o, m]; };
+      const [o, m] = make(); this.body.add(o); if (this.hasCan(i)) this.canMeshes.push(o); else { m.material = GHOST; m.castShadow = m.receiveShadow = false; o.visible = false; this.canGhosts[i] = o; }
+    }
+  }
+  /** Where to look at the canister on tank number i. */
+  canPoints(i) { const [x, y, z, , across, r] = this.root.userData.tankAt[i], s = Math.sign(x) || 1; return [0.05, 0.15, 0.27].map(d => ({ ...(across ? this.point(x, z - r - d) : this.point(x + s * (r * 0.8 + d), z)), y: this.heightAt(z) + y + r * 0.8 + 0.12 })); }
+  /** The canisters run empty, a litre at a time. */
+  drain(dt) {
+    if (!this.cans.length || !this.canned) return; this.dripped += dt;
+    while (this.dripped >= DRIP) { this.dripped -= DRIP; for (const i of this.tankOrder) if (this.cans[i] > 0 && this.pourTank(i, 1) > 0.05) this.cans[i]--; }
   }
   // gauge: whether a screen is on the back of its long tank, which shows what is in it.
   gauge = false; picture = null; drawn = 0;
@@ -81,7 +145,7 @@ export class Vehicle {
   // open: whether the tailgate is or goes down. ajar: how far it is, from 0 to 1.
   open = false; ajar = 0;
   /** What it is made of now. */
-  get made() { return { ...this.has, ...(this.gauge && { screen: (this.has.screen ?? 0) + 1 }) }; }
+  get made() { const tanks = {}; for (const kind of this.tanksOn) tanks[kind] = (tanks[kind] ?? 0) + 1; return { ...this.has, ...(this.motorKind !== 'engine' && this.has.engine && { engine: 0, [this.motorKind]: this.has.engine }), ...('tank' in this.has && { tank: 0 }), ...tanks, ...(this.turbo && { turbo: 1 }), ...(this.gauge && { screen: (this.has.screen ?? 0) + 1 }) }; }
   /** Whether something holds the player at an edge of the bed. end: at the front or the back, sign: which one of the two edges. */
   wall(end, sign) { if (this.model.gate?.ramp) return !!end && (sign > 0 || this.ajar < 0.9); return this.model.gate ? !end || sign > 0 || this.ajar <= 0.5 : !!this.model.board && end && sign > 0; }
   // slope: how much it climbs over a metre of its length, lean: the same from its right side to its left. pos.y is how high its middle stands.

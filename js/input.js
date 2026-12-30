@@ -24,6 +24,7 @@ export function createInput(canvas) {
   input.takePick = () => { const p = input.pick; input.pick = false; return p; };
   /** The pipes of a harvester that were asked for, comma for the crop and full stop for the seeds: 'grain', 'grist'. */
   input.pipes = []; input.takePipes = () => { const p = input.pipes; input.pipes = []; return p; };
+  input.takePack = () => { const b = input.pack; input.pack = false; return b; };
   input.takeBuild = () => { const b = input.build; input.build = false; return b; };
   /** Mouse clicks and number keys, which only matter while building. click: 1 left, 2 right. */
   input.takeChoice = () => { const c = { click: input.click, digit: input.digit, remove: input.remove }; input.click = input.digit = 0; input.remove = false; return c; };
@@ -110,7 +111,7 @@ export function createInput(canvas) {
 
   /** Let go of the mouse and forget anything held down, for when a menu opens. */
   input.release = () => {
-    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.remove = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
+    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.remove = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
     walk = look = null; input.stick = { x: 0, y: 0 }; stick.hidden = true;
     if (document.pointerLockElement) document.exitPointerLock();
   };
@@ -200,6 +201,7 @@ export function createInput(canvas) {
   $('use').addEventListener('pointerdown', e => { e.preventDefault(); input.use = input.using = true; input.broken = false; });
   $('eyes').addEventListener('pointerdown', e => { e.preventDefault(); input.view = true; });
   for (const [id, key] of [['crop', 'grain'], ['seed', 'grist']]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); input.pipes.push(key); });
+  $('bag').addEventListener('pointerdown', e => { e.preventDefault(); input.pack = true; });
   $('build').addEventListener('pointerdown', e => { e.preventDefault(); input.build = true; });
   return input;
 }

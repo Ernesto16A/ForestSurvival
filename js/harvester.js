@@ -9,7 +9,7 @@ import { CROPS, isRoot, YIELD } from './fields.js';
 
 const BIG = 0.72, quarter = Math.PI / 2;      // BIG: how high the middle of the front wheels is
 /** What they are made of. */
-export const HARVESTER = { beam: 4, engine: 1, tank: 1, wheel: 4, panel: 8, hitch: 1, wool: 1, cable: 3, circuit: 2, screen: 1 }, WHEAT_HEAD = { beam: 1, panel: 2, iron: 4 }, CORN_HEAD = { beam: 1, panel: 3, iron: 2 }, ROOT_HEAD = { beam: 2, panel: 1, iron: 6 }, HEAD_TRAILER = { beam: 2, wheel: 2, iron: 2 };
+export const HARVESTER = { beam: 4, engine: 1, tank: 1, wheel: 4, panel: 8, hitch: 1, wool: 1, cable: 3, circuit: 2, screen: 1 }, WHEAT_HEAD = { beam: 1, panel: 2, iron: 4 }, CORN_HEAD = { beam: 1, panel: 3, iron: 2 }, ROOT_HEAD = { beam: 2, panel: 1, iron: 6 }, HEAD_TRAILER = { beam: 2, wheel: 2, iron: 2 }, HEAD_RACK = { beam: 4, iron: 6 };
 /** The headers, by the kind they have in TRAILERS: what each one cuts, what it is called, and how far ahead of its middle it cuts. */
 export const HEADERS = { wheathead: { cuts: ['wheat'], name: 'wheat header', at: 0.5 }, cornhead: { cuts: ['corn'], name: 'corn header', at: 0.4 }, roothead: { cuts: ['carrot', 'potato'], name: 'root header', at: 0.35 } };
 const headerFor = crop => Object.values(HEADERS).find(h => h.cuts.includes(crop)).name;
@@ -32,7 +32,7 @@ export function buildHarvester(has, ghost) {
   piece('beam', 2); box(C.dark, 1.5, 0.26, 0.28, 0, BIG, front); box(C.dark, 0.1, 0.1, 0.9, 0.6, 1.02, 1.7); piece('beam', 3); box(C.dark, 1.3, 0.14, 0.16, 0, TYRE + 0.04, back); box(C.dark, 0.3, 0.3, 0.2, 0, 0.62, back);
   piece('hitch', 0); box(C.dark, 0.16, 0.1, 0.66, 0, 0.52, -2.5); add(new THREE.SphereGeometry(0.07, 8, 6), C.metal, 0, 0.6, TAIL);      // tow ball
   piece('tank', 0); fuel(0.78, 0.62, -0.72, 0.17, 0.75);
-  piece('engine', 0); motor({ y: 1.78, z: -2.04, w: 0.6, h: 0.44, l: 0.6, front: -1 }); battery(-0.42, 1.76, -2.05); box(C.dark, 1.78, 0.05, 0.7, 0, 1.735, -2.04); add(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 8), C.metal, 0.76, 2.18, -2.05);
+  piece('engine', 0); motor({ y: 1.78, z: -2.04, w: 0.6, h: 0.44, l: 0.6, front: -1, turbo: [0.46, 2, -2.1] }); battery(-0.42, 1.76, -2.05); box(C.dark, 1.78, 0.05, 0.7, 0, 1.735, -2.04); add(new THREE.CylinderGeometry(0.05, 0.05, 0.85, 8), C.metal, 0.76, 2.18, -2.05);
 
   // Eight panels: the two sides, the belly with the feeder, the cab in two, the tank for the crop, the one for the seeds, and the tail
   for (const [i, s] of [[0, 1], [1, -1]]) {
@@ -89,6 +89,21 @@ export function buildHeadTrailer(has, ghost) {
 export function loadHead(t) {
   t.borne?.removeFromParent(); t.borne = null; const { bears } = t; t.parts = bears ? [...t.model.boxes, { z: 0, hl: 2, hw: 1, top: 1.6 }] : t.model.boxes; if (!bears) return;
   const { root, stand } = headModel(bears.kind)(bears.has, t.ghost); for (const m of stand) m.visible = false; root.position.set(-bears.way * CRADLE.off, CRADLE.high, 0); root.rotation.y = bears.way * quarter; t.body.add(root); t.borne = root;
+}
+/** A header on the fork of a forklift: seat: how far ahead of it the middle of the header is, mid: how far that is from where the header is measured, high: how high one is. SHELVES: how high the shelves of the rack are, POSTS: where its posts are. */
+export const LIFTED = { seat: 1.49, mid: 0.34, high: 1.33 }, SHELVES = [0.12, 1.72, 3.32], POSTS = -0.85;
+/** The rack for headers: two posts at the back with arms to the front, so that a forklift can get in between. Each arm is an iron bar. */
+export function buildHeadRack(has, ghost) {
+  const { root, body, piece, box } = bench(has, ghost);
+  for (const [i, s] of [[0, 1], [1, -1]]) { piece('beam', i); box(C.green, 0.14, 3.72, 0.14, s * 1.2, 1.86, POSTS); box(C.dark, 0.3, 0.02, 0.3, s * 1.2, 0.01, POSTS); }
+  for (const [i, ys] of [[2, [0.9, 2.5]], [3, [3.6]]]) { piece('beam', i); for (const y of ys) box(C.dark, 2.26, 0.1, 0.08, 0, y, POSTS); }
+  SHELVES.forEach((y, n) => { for (const [i, s] of [[0, 1], [1, -1]]) { piece('iron', n * 2 + i); box(C.ochre, 0.1, 0.1, 1.56, s * 1.2, y - 0.05, 0.01); box(C.ochre, 0.1, 0.15, 0.05, s * 1.2, y - 0.025, 0.815); } });
+  weld(body); return { root, body, spins: [], stand: [] };
+}
+/** Shows the headers that lie in a rack. */
+export function loadRack(t) {
+  for (const m of t.lying ?? []) m.removeFromParent(); t.lying = []; const [post] = t.model.boxes; t.parts = t.stack[0] ? [post, { z: 0, hl: 0.66, hw: 2, top: SHELVES[0] + LIFTED.high }] : [post];
+  t.stack.forEach((s, i) => { if (!s) return; const { root } = headModel(s.kind)(s.has, t.ghost); root.position.set(0, SHELVES[i], -s.way * LIFTED.mid); root.rotation.y = s.way > 0 ? 0 : Math.PI; t.body.add(root); t.lying.push(root); });
 }
 /** What builds a kind of header. */
 export const headModel = kind => ({ wheathead: buildWheatHead, cornhead: buildCornHead, roothead: buildRootHead })[kind];
