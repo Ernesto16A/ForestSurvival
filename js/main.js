@@ -74,6 +74,7 @@ import { Player } from './player.js';
 import { createInput } from './input.js';
 import * as saves from './save.js';
 import { settings, saveSettings, bindSettings } from './settings.js';
+import { tune } from './sound.js';
 
 const LOOK = 0.0022, CHAPTER = 1, MORNING = 8 * 60;   // CHAPTER goes up when the opening changes, so that an older open page starts over
 const $ = id => document.getElementById(id), canvas = $('view'), play = $('play');
@@ -2497,7 +2498,7 @@ function start(saved) {
     if (!paused) pause(); else if (performance.now() - pausedAt > 250) resume();
   });
   $('resume').addEventListener('click', e => { input.note('resume', performance.now() - pausedAt, e.detail); resume(); }); $('open').addEventListener('click', pause);
-  bindSettings(coarse); if (Array.isArray(saved.odd)) input.odd.push(...saved.odd.slice(-30)); input.note('start', saved.playing ? 1 : 0);
+  bindSettings(coarse, tune); if (Array.isArray(saved.odd)) input.odd.push(...saved.odd.slice(-30)); input.note('start', saved.playing ? 1 : 0);
   play.addEventListener('click', () => { view.yaw = player.facing + Math.PI; begin(); });
   loadVehicles(saved);
   // Leaving the page, or only looking away from it, saves too.

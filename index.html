@@ -27,8 +27,8 @@ label{display:flex;justify-content:space-between;align-items:center;min-height:4
 output{font:700 22px/1 "Barlow Condensed",sans-serif}
 input{accent-color:#b23a22;cursor:pointer}
 input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
-#sens{display:block;width:100%;height:44px;margin:-8px 0 0}
-#invert,#sound{width:24px;height:24px;margin:0}
+#sens,#volume{display:block;width:100%;height:44px;margin:-8px 0 0}
+#invert{width:24px;height:24px;margin:0}
 #options{width:min(720px,calc(100vw - 32px));display:flex;flex-direction:column;overflow:hidden}#options .scroll{overflow:auto;min-height:0;padding:0 3px}#options dl{margin:12px 0 4px}#options .wide{flex:none}
 #options .keys{grid-template-columns:1fr 1fr;grid-template-rows:repeat(9,auto);grid-auto-flow:column;gap:4px 28px}#options .keys div{display:grid;grid-template-columns:108px 1fr;align-items:baseline}
 #options .set{display:grid;grid-template-columns:1fr 1fr;gap:0 28px;align-items:start}
@@ -151,8 +151,9 @@ input:focus-visible{outline:3px solid #2b2114;outline-offset:3px}
   <div class="scroll">
     <div class="set"><div><label for="sens"><span id="senslabel">Mouse sensitivity</span><output id="sensout" for="sens">1.00</output></label>
     <input type="range" id="sens" min="0.1" max="3" step="0.05" value="1"></div>
-    <label for="invert">Invert up and down<input type="checkbox" id="invert"></label>
-    <label for="sound">Sounds<input type="checkbox" id="sound"></label></div>
+    <div><label for="volume">Volume<output id="volumeout" for="volume">100%</output></label>
+    <input type="range" id="volume" min="0" max="1" step="0.05" value="1"></div>
+    <label for="invert">Invert up and down<input type="checkbox" id="invert"></label></div>
     <dl class="keys">
       <div><dt>W A S D</dt><dd>Walk, drive</dd></div>
       <div><dt>Shift</dt><dd>Run</dd></div>
