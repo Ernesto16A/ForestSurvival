@@ -45,6 +45,9 @@ export class Bushes {
   reach(pos) { return this.close(pos).filter(b => this.ripe(b)); }
   /** All around a place anywhere in the world, also far from the player. */
   at(x, z) { const cx = Math.floor(x / SQUARE), cz = Math.floor(z / SQUARE); return [...this.planted, ...[-1, 0, 1].flatMap(i => [-1, 0, 1].flatMap(j => bushesOf(cx + i, cz + j).filter(b => !this.gone.has(b.id))))].filter(b => Math.hypot(b.x - x, b.z - z) < 30); }
+  /** The ones in one square of the world. */
+  inSquare(cx, cz) { return [...bushesOf(cx, cz).filter(b => !this.gone.has(b.id)), ...this.planted.filter(b => Math.floor(b.x / SQUARE) === cx && Math.floor(b.z / SQUARE) === cz)]; }
+  stands(b) { return this.planted.includes(b) || !b.seed && !this.gone.has(b.id); }
   /** All that are in reach, for the axe. */
   close(pos) { return this.near.filter(b => Math.hypot(b.x - pos.x, b.z - pos.z) < REACH); }
   ripe(b) { return !this.picked.has(b.id); }

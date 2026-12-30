@@ -13,7 +13,7 @@ import { dressPump, HALF, PLUG, PUMP, PUMP_PIECES, PUMP_POINTS, PUMP_SOLID, pump
 /** What makes or carries electricity. cost: what it is built from. burns, most: what a generator runs on, and how much of that it holds: another kind of generator only needs an entry here and its shapes in PIECES. each: how much of that one made thing takes, 1 if left out. liquid: it is poured in from a barrel or a canister, and counted in litres. base: it stands on a stone foundation. tiles: the middles of its foundations, when there are more. post: it carries cables, on two knobs. light: it shines at night, see lamps.js. pumps: it brings up oil, see oil.js, and uses electricity like a machine. */
 export const KINDS = {
   generator: { name: 'Generator', cost: { iron: 8, wire: 6, plank: 4 }, burns: 'coal', most: 24, base: true },
-  fuelgen: { name: 'Fuel generator', cost: { engine: 1, tank: 1, wire: 6, plank: 4 }, burns: 'fuel', most: 200, each: 5, liquid: true, base: true },
+  fuelgen: { name: 'Fuel generator', cost: { engine: 1, tank: 1, wire: 6, plank: 4 }, burns: 'fuel', most: 200, each: 10, liquid: true, base: true },
   pole: { name: 'Power pole', cost: { log: 1 }, post: true },
   lamp: { name: 'Light pole', cost: LAMP, post: true, light: true },
   pump: { name: 'Oil pump', cost: PUMP, base: true, tiles: TILES, pumps: true },

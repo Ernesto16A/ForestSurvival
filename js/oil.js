@@ -9,7 +9,7 @@ import { bar, box, CREAM, drum, knob, KNOB, merge, SOLID } from './shapes.js';
 /** What it is built from, and the middles of its foundations. */
 export const PUMP = { beam: 4, steel: 6, iron: 10, wire: 4 }, TILES = [-2, 0, 2].flatMap(x => [-2, 0, 2].map(z => [x, z]));
 /** Half its size. TANK: how much fits in the tank, in tens of litres. RISE: seconds for ten litres to come up. POUR: seconds for ten litres into a barrel. */
-export const HALF = [3, 3], TANK = 10 * BARREL, RISE = 3, POUR = 0.4;
+export const HALF = [3, 3], TANK = 10 * BARREL, RISE = 9, POUR = 0.4;
 /** Where the barrels stand: from and to, along it and across it. */
 const YARD = [1, 3, -2, 2];
 /** Where the pump is that brings up the oil: its shapes and places are given from there. */

@@ -32,7 +32,7 @@ const CRAFTER = { name: 'electric crafter', asks: true, recipes: [{ makes: 'cabl
 /** Iron bars and coal become steel in it, copper and zinc brass. */
 const STEELWORKS = { name: 'steelworks', asks: true, makes: ['steel', 'brass'], recipes: [{ makes: 'steel', from: { iron: 2, coal: 1 } }, { makes: 'brass', count: 3, from: { copper: 2, zinc: 1 } }], time: 12 };
 /** The furnace that runs on power instead of wood or coal. auto: like the stone one it melts whatever lies in front of it, without being told. */
-const ELECTRIC = { name: 'electric furnace', auto: true, makes: Object.values(MELTS), recipes: Object.entries(MELTS).map(([kind, makes]) => ({ makes, from: { [kind]: 1 } })), time: 10 };
+const ELECTRIC = { name: 'electric furnace', auto: true, batch: 10, makes: Object.values(MELTS), recipes: Object.entries(MELTS).map(([kind, makes]) => ({ makes, from: { [kind]: 1 } })), time: 10 };
 /** How much crude oil fits in the tank of a refinery, in tens of litres, and where that tank and its taps are, before turning. */
 export const VAT = { most: 10 * BARREL, x: 0.06, z: -1.95, r: 0.8, high: 1.75, tap: 0.72 };
 /** The tanks for what comes out of it, on the other side of the machine: one for each liquid, in a row, with all taps on the side away from the machine. side: tells them apart, for a hose. PLACED: goes up when they move, so that what stands there in older games gets out of the way. */
@@ -293,7 +293,7 @@ export class Halls {
     const plan = UNITS[unit] ?? (!open ? OLD : kind === 'wood' ? WOODEN : NEW); if (plan.unit) { if (!rows && plan.pairs && !pairs) stock = paired(stock); else if (!rows && !plan.pairs && !lanes) stock = laned(stock); stock = rowed(stock, plan, !rows ? 2 : rows === true ? 4 : rows); }
     // What a parts machine was still to make when the crafter took that over: it is on its output now.
     if (plan === UNITS[WHOLE.name]) for (const kind of (work[0]?.jobs ?? []).filter(j => CRAFTER.makes.includes(j))) { const { outs } = plan.machines[0], n = CRAFTER.recipes.find(r => r.makes === kind).count ?? 1, i = outs.find(i => !stock[i]?.length || stock[i].at(-1)[0] === kind) ?? outs[0]; stock = { ...stock, [i]: [...(stock[i] ?? []), [kind, n]] }; }
-    const group = new THREE.Group(), h = { plan, ...(set && { set }), ...(plan.machines[0].vat && { crude }), ...(plan.machines[0].tanks && { goods: OUTS.map((_, i) => goods[i] ?? 0), ...(outs !== PLACED && stone + iron + plank > 0 && { crowded: true }) }), x, z, turn, log, plank, stone, iron, group, stock: plan.STORES.map((_, i) => (stock[i] ?? []).map(r => [...r])), work: plan.machines.map((m, k) => ({ jobs: (work[k]?.jobs ?? []).filter(j => m.makes.includes(j)), piped: [...(work[k]?.piped ?? [])], t: work[k]?.t ?? 0, paid: !!work[k]?.paid, last: work[k]?.last, size: 0, spin: 0 })), sheer: new Set(), pools: {}, body: new THREE.Group() };
+    const group = new THREE.Group(), h = { plan, ...(set && { set }), ...(plan.machines[0].vat && { crude }), ...(plan.machines[0].tanks && { goods: OUTS.map((_, i) => goods[i] ?? 0), ...(outs !== PLACED && stone + iron + plank > 0 && { crowded: true }) }), x, z, turn, log, plank, stone, iron, group, stock: plan.STORES.map((_, i) => (stock[i] ?? []).map(r => [...r])), work: plan.machines.map((m, k) => ({ jobs: (work[k]?.jobs ?? []).filter(j => m.makes.includes(j)), piped: [...(work[k]?.piped ?? [])], t: work[k]?.t ?? 0, paid: !!work[k]?.paid, heat: work[k]?.heat ?? 0, last: work[k]?.last, size: 0, spin: 0 })), sheer: new Set(), pools: {}, body: new THREE.Group() };
     h.body.scale.y = plan.unit ? HIGH : 1; group.position.set(x, open ? LIFT : 0, z); group.rotation.y = turn; h.solid = { get pos() { return group.position; }, sin: Math.sin(turn), cos: Math.cos(turn), parts: [] }; solids.push(h.solid);
     this.dress(h); this.scene.add(group); return h;
   }
@@ -627,9 +627,10 @@ export class Halls {
   /** Whether a finished part has room on the tray. */
   fits(h, k) { const kind = h.work[k].jobs[0]; return !kind || this.holds(h, k, kind, h.work[k].piped[0] ?? 0); }
   /** How many things one job of a machine makes. */
+  /** A machine with a batch makes that many pieces from one coal. heat: for how many more the last one is enough. */
   countOf(h, k, kind) { return h.plan.machines[k].recipes.find(r => r.makes === kind)?.count ?? 1; }
   /** Why a single machine can't work for lack of power, or null. Each thing that it makes takes one coal of a generator, which is burned when the machine begins with it. The machines in the big halls of older games work without. power: set from outside, see power.js. kind: what it would make, or else what it is on. */
-  dark(h, kind = h.work[0].jobs[0]) { return h.plan.unit && this.power ? this.power.lacks(h, h.work[0].jobs.length && h.work[0].paid ? 0 : this.countOf(h, 0, kind)) : null; }
+  dark(h, kind = h.work[0].jobs[0]) { return h.plan.unit && this.power ? this.power.lacks(h, h.work[0].heat || h.work[0].jobs.length && h.work[0].paid ? 0 : this.countOf(h, 0, kind)) : null; }
   busy(h) { return h.work.some(w => w.jobs.length); }
   update(dt, pos, far) {
     if (this.shown && (this.shown.left -= dt) <= 0) this.hide();
@@ -638,7 +639,7 @@ export class Halls {
       h.work.forEach((w, k) => {
         if (h.plan.machines[k].auto && !w.jobs.length && (w.look = (w.look ?? 0) - dt) <= 0) { w.look = 0.5; this.begin(h, k); }
         if (!w.jobs.length) w.ask = 0; else if ((w.ask = (w.ask ?? 0) - dt) <= 0) { w.ask = 0.25; w.free = this.fits(h, k); }      // not every frame, since it looks at what stands around
-        const lit = w.jobs.length > 0 && w.free && !this.dark(h), on = lit; if (lit && h.plan.unit && this.power) { if (!w.paid) { this.power.burn(h, this.countOf(h, k, w.jobs[0])); w.paid = true; } this.power.use(h); }
+        const lit = w.jobs.length > 0 && w.free && !this.dark(h), on = lit; if (lit && h.plan.unit && this.power) { if (!w.paid) { if (w.heat > 0) w.heat--; else { this.power.burn(h, this.countOf(h, k, w.jobs[0])); w.heat = (h.plan.machines[k].batch ?? 1) - 1; } w.paid = true; } this.power.use(h); }
         w.size += ((on ? 1 : 0) - w.size) * (1 - Math.exp(-2.5 * dt)); w.spin += dt * w.size * (this.calm ? 1.5 : 7);
         if (on && (w.t += dt) >= this.timeOf(h, k) && (w.free = this.fits(h, k))) { w.ask = 0; const { recipes } = h.plan.machines[k], kind = w.jobs.shift(), piped = w.piped.shift(); w.t = w.look = 0; w.paid = false; const { count = 1, back, tank } = recipes.find(r => r.makes === kind); if (back && !piped) this.release(h, k, back); if (piped === 2) this.stash(h, tank, BARREL); else for (let n = count; n > 0; n--) this.release(h, k, kind); }
         if (h.group.visible && w.size > 0.01) h.plan.MOVES[k].go(h.moves[k], w.size * (0.5 - 0.5 * Math.cos(w.spin * 0.8)), w.spin);
@@ -659,5 +660,5 @@ export class Halls {
       for (const g in SPACE) if (h.walls[g]) h.walls[g].material = now.has(g) ? SHEER : SOLID; if (h.glass) h.glass.visible = !now.has('roof');
     }
   }
-  save() { return this.list.map(({ plan, set, x, z, turn, log, plank, stone, iron, stock, work, crude, goods }) => ({ ...(crude && { crude }), ...(goods && { outs: PLACED }), ...(goods?.some(Boolean) && { goods: [...goods] }), ...(plan !== OLD && { open: true }), ...(plan === WOODEN && { kind: 'wood' }), ...(plan.unit && { unit: plan.unit }), ...(plan.unit && { lanes: true, rows: plan.tables().length }), ...(plan.pairs && { pairs: true }), ...(set && { set }), x, z, turn, log, plank, stone, iron, stock: Object.fromEntries(stock.map((s, i) => [i, s]).filter(s => s[1].length)), work: work.map(({ jobs, t, last, paid, piped }) => ({ jobs, t, last, ...(paid && { paid }), ...(piped.some(Boolean) && { piped: jobs.map((_, i) => piped[i] ?? 0) }) })) })); }
+  save() { return this.list.map(({ plan, set, x, z, turn, log, plank, stone, iron, stock, work, crude, goods }) => ({ ...(crude && { crude }), ...(goods && { outs: PLACED }), ...(goods?.some(Boolean) && { goods: [...goods] }), ...(plan !== OLD && { open: true }), ...(plan === WOODEN && { kind: 'wood' }), ...(plan.unit && { unit: plan.unit }), ...(plan.unit && { lanes: true, rows: plan.tables().length }), ...(plan.pairs && { pairs: true }), ...(set && { set }), x, z, turn, log, plank, stone, iron, stock: Object.fromEntries(stock.map((s, i) => [i, s]).filter(s => s[1].length)), work: work.map(({ jobs, t, last, paid, piped, heat }) => ({ jobs, t, last, ...(paid && { paid }), ...(heat && { heat }), ...(piped.some(Boolean) && { piped: jobs.map((_, i) => piped[i] ?? 0) }) })) })); }
 }

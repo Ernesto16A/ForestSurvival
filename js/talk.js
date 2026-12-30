@@ -6,7 +6,7 @@ import { KINDS as MINES, MINE, mineTool, rockOf } from './mines.js';
 import { baseOf, isMass, leftOf, nameOf, namesOf } from './items.js';
 
 const WORN = 0.15;      // how much is left of a tool when someone starts to worry about it
-const ING = { brings: 'bringing', carries: 'carrying', cuts: 'cutting', digs: 'digging', does: 'doing', fells: 'felling', fetches: 'fetching', gathers: 'gathering', gets: 'getting', looks: 'looking', mines: 'mining', picks: 'picking', plants: 'planting', puts: 'putting', runs: 'running', takes: 'taking', watches: 'watching', saws: 'sawing', turns: 'turning', waits: 'waiting' };
+const ING = { brings: 'bringing', carries: 'carrying', cuts: 'cutting', digs: 'digging', does: 'doing', fells: 'felling', fetches: 'fetching', gathers: 'gathering', gets: 'getting', looks: 'looking', mines: 'mining', picks: 'picking', plants: 'planting', puts: 'putting', runs: 'running', takes: 'taking', watches: 'watching', saws: 'sawing', supplies: 'supplying', turns: 'turning', waits: 'waiting' };
 /** 'fells trees and cuts them' as 'felling trees and cutting them'. */
 const doing = text => text.replace(/^\w+|(?<= and )\w+/g, word => ING[word] ?? word), capital = text => text.replace(/^./, c => c.toUpperCase());
 const a = tool => (tool === 'axe' ? 'an ' : 'a ') + tool, some = (n, kind) => `${n} ${nameOf(kind)}${n === 1 ? '' : 's'}`, list = all => all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
@@ -62,7 +62,7 @@ export function critical(workers, w, minutes, time) {
   else if (w.day > w.fed && !workers.feeds(w)) out.push(['food', hunger(workers, w, minutes, time)]);
   if (tool && baseOf(w.tool?.kind) !== tool && !workers.jobs.toolAt(w.bed, tool)) out.push(['tool', trouble(workers, w, time, on)[0]]);
   else if (tool) { const best = w.tool ?? workers.jobs.toolAt(w.bed, tool)?.it, spare = workers.jobs.racksOf(w.bed).flatMap(r => r.load).some(it => it !== best && baseOf(it.kind) === tool); if (best && leftOf(best.kind, best.wear) < WORN && !spare) out.push(['worn', `My ${nameOf(best.kind)} is almost broken, and there is no other one on the rack.`]); }
-  if (on && !out.some(([key]) => key !== 'food' && key !== 'last' && key !== 'worn')) { const [no] = trouble(workers, w, time, on); if (no && !/full again|every mine is empty\.|to pick up|put away|no blueprints/i.test(no)) out.push(['work', no]); }
+  if (on && !out.some(([key]) => key !== 'food' && key !== 'last' && key !== 'worn')) { const [no] = trouble(workers, w, time, on); if (no && !/full again|every mine is empty\.|to pick up|put away|no blueprints|enough|someone else brings/i.test(no)) out.push(['work', no]); }
   return out;
 }
 /** The sentences someone says. minutes: the time, time(minutes): how it is written. */

@@ -1,4 +1,4 @@
-// Light poles: what they look like and how they light up what is around them at night. They stand in the list of power.js like the wooden poles, carry cables too, and each takes one coal, or 5 L of fuel, out of a generator every evening when it goes on. One that gets nothing stays dark until there is some. E switches one off and on, which makes no difference for its cables.
+// Light poles: what they look like and how they light up what is around them at night. They stand in the list of power.js like the wooden poles, carry cables too, and each takes one coal, or 10 L of fuel, out of a generator every evening when it goes on. One that gets nothing stays dark until there is some. E switches one off and on, which makes no difference for its cables.
 // The light is worked out in the shader that nearly everything is drawn with, for the few lamps closest to the player. By day, and where there are none, that costs nothing. It casts no shadows.
 import * as THREE from 'three';
 import { bar, box, drum, knob, merge } from './shapes.js';

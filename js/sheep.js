@@ -6,7 +6,7 @@ import { fuse } from './fuse.js';
 import { beside, GROWN, SOONER, tend } from './babies.js';
 import { care, LITRES, SMELLS, thirsty } from './care.js';
 
-export const SHEEP_PRICE = 40, SHEEP_WORTH = 30, LAMB_WORTH = 15;      // what one costs at the market, and what the market pays for one
+export const SHEEP_PRICE = 80, SHEEP_WORTH = 30, LAMB_WORTH = 15;      // what one costs at the market, and what the market pays for one
 /** How much wool one shearing gives, and how many game minutes it takes to grow back. */
 export const FLEECE = 3, GROW = 1440;
 /** How much meat one gives, and how much it stands: a stone sword takes one off with each hit, an iron one two and a steel one three. */

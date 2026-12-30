@@ -9,7 +9,7 @@ const BOARD = new THREE.MeshLambertMaterial({ color: '#7d5530', flatShading: tru
 const board = new THREE.BoxGeometry(W + 0.08, H + 0.08, 0.03), sheet = new THREE.PlaneGeometry(W, H), nail = new THREE.BoxGeometry(0.025, 0.025, 0.02);
 
 /** What is written on the contract of someone. */
-export const wording = (w, late) => [w.name, WORK[w.job] ? 'Factory work' : w.job === 'gather' && w.items ? w.items.length > 2 ? `Gather ${w.items.length} kinds` : `Gather ${w.items.map(gathered).join(', ')}` : w.job === 'run' && w.unit ? doesOf(w).replace(/^runs/, 'Run') : JOBS[w.job]?.name ?? 'No work', w.hunger >= 0 ? 'Needs food' : late ? 'Until 21:00' : ''];
+export const wording = (w, late) => [w.name, WORK[w.job] ? 'Factory work' : w.job === 'gather' && w.items ? w.items.length > 2 ? `Gather ${w.items.length} kinds` : `Gather ${w.items.map(gathered).join(', ')}` : w.job === 'supply' ? `Supply ${w.supplies ?? 'coal, food'}` : w.job === 'run' && w.unit ? doesOf(w).replace(/^runs/, 'Run') : JOBS[w.job]?.name ?? 'No work', w.hunger >= 0 ? 'Needs food' : late ? 'Until 21:00' : ''];
 
 export class Contracts {
   constructor(scene, workers) { Object.assign(this, { scene, workers }); this.list = []; this.wait = 0; }

@@ -41,7 +41,7 @@ import { EXTRA, LATE, PAY, WORK, Workers } from './workers.js';
 import { Contracts, wording } from './contracts.js';
 import { DESK, Desks, ghostDesk } from './desks.js';
 import { critical, talk } from './talk.js';
-import { doesOf, gathered, GATHER, JOBS, Jobs } from './jobs.js';
+import { doesOf, gathered, GATHER, JOBS, Jobs, SUPPLIES } from './jobs.js';
 import { Chat } from './chat.js';
 import { ghostPower, KINDS as POWERED, ONLY, Power, REACH as WIRE_REACH } from './power.js';
 import { haze, LAMP } from './lamps.js';
@@ -55,7 +55,7 @@ import { drawRamp, FULL, SILO, Silos } from './silos.js';
 import { ghostDisplay, makeDisplay, makePicture } from './displays.js';
 import { Belts, needsOfBelt } from './belts.js';
 import { SHELTER, Shelters } from './shelters.js';
-import { CART_PRICE, drawMarket, MARKET, Markets, PRICES, WARES } from './markets.js';
+import { CART_PRICE, drawMarket, MARKET, Markets, ODDS, PRICES, TEN_LITRES, WARES } from './markets.js';
 import { BLOWS as DIGS, ghostMine, KINDS as MINES, MINE, Mines, mineTool, rockOf } from './mines.js';
 import { Trees } from './trees.js';
 import { cropOf, CROPS, fieldModels, Fields, isRoot, loose } from './fields.js';
@@ -684,7 +684,7 @@ function start(saved) {
   }
   // ---------- beds and workers ----------
   const workers = new Workers(scene, { beds, trailers, houses, halls, drop: (kind, at, n) => items.put({ kind, x: at.x + Math.sin(n * 2.4) * 0.35, z: at.z + Math.cos(n * 2.4) * 0.35, turn: n }), news: text => say(text), announce: text => tellAll(text) }), contracts = new Contracts(scene, workers);
-  furnaces.halls = halls; workers.jobs = new Jobs(workers, { items, trees, mines, silos, bunkers, belts, sawmills, furnaces, planting, halls, grid: power, houses, racks, markets, tables, loads: [carts, trucks, trailers], sites: [houses, beds, desks, racks, tables, sawmills, mines, furnaces, wells, troughs, silos, bunkers, belts, power, halls, markets, carts, trucks, trailers], holeAt: at => holeAt(at, 0), news: text => say(text),
+  furnaces.halls = halls; workers.jobs = new Jobs(workers, { items, trees, mines, silos, bunkers, belts, sawmills, furnaces, planting, halls, grid: power, houses, racks, markets, tables, loads: [carts, trucks, trailers], sites: [houses, beds, desks, racks, tables, sawmills, mines, furnaces, wells, troughs, silos, bunkers, belts, power, halls, markets, carts, trucks, trailers], bushes, pickBush: (b, from) => pickBerries(b, from), holeAt: at => holeAt(at, 0), news: text => say(text),
     finished: (kit, it) => { if (kit.done(it) && kit === houses) newHome(it); }, dust: (at, pos) => trees.spray({ x: at.x, y: 0.1, z: at.z }, pos, dirt), chips: (at, a, pos, kind) => trees.spray({ x: at.x + Math.sin(a) * 0.45, y: 0.5, z: at.z + Math.cos(a) * 0.45 }, pos, kind === 'sand' ? grit : stone) });
   /** What is said at a bed: who sleeps there, or whether someone could. */
   function aboutBed(bed) {
@@ -739,10 +739,13 @@ function start(saved) {
     rows.push({ name: `Send ${w.name} away`, needs: workers.due(w) ? `costs ${euro(workers.due(w))}` : 'frees the bed', off: money < workers.due(w), go: () => { if (money < workers.due(w)) return say(`You owe ${w.name} ${euro(workers.due(w))}. Pay that first`); const paid = pay(); workers.letGo(w); contracts.wait = 0; say(`${w.name} moved out${w.phone ? ' and took the phone along' : ''}${paid ? `. You paid the last ${euro(paid)}` : ''}`); } });
     // Overtime: one evening only, so it is chosen anew every day. The menu stays open to show the change.
     if (!w.coming) {
-      const on = workers.overtime(w, minutes), begun = workers.begun(w, minutes), tired = !begun && workers.tired(w, minutes), next = workers.evening(minutes) > Math.floor(minutes / 1440), when = next ? 'tomorrow' : 'today', until = timeText(LATE);
+      const on = workers.overtime(w, minutes), begun = workers.begun(w, minutes), tired = !begun && workers.tired(w, minutes), next = workers.evening(minutes) > Math.floor(minutes / 1440), when = next ? 'tomorrow' : 'today', until = timeText(LATE), evening = rows.length;
       rows.push({ name: 'Overtime', needs: begun ? `on until ${until}` : tired ? `not ${when}, after overtime` : on ? `on ${when}, ${euro(EXTRA)}` : next ? `off, ${euro(EXTRA)} tomorrow` : `off, ${euro(EXTRA)} for 4 hours`, off: begun || tired || !w.job, stay: !begun && !tired && !!w.job, go: () => {
         if (begun) return say(`${w.name} is doing overtime already, until ${until}`); if (!w.job) return say(`Give ${w.name} some work first`); if (tired) return say(`${w.name} did overtime the day before and can't do it ${when}`);
-        workers.setOvertime(w, minutes, !on); contracts.wait = 0; say(on ? `No overtime for ${w.name} ${when}` : `${w.name} works until ${until} ${when}, for ${euro(EXTRA)} extra, and eats the next morning`); openWorker(w, rows.length - 1, title); } });
+        workers.setOvertime(w, minutes, !on); contracts.wait = 0; say(on ? `No overtime for ${w.name} ${when}` : `${w.name} works until ${until} ${when}, for ${euro(EXTRA)} extra, and eats the next morning`); openWorker(w, evening, title); } });
+      // Bringing coal and food to where they run out.
+      rows.push({ name: 'Supplier', needs: w.job !== 'supply' ? 'coal, food' : w.supplies ?? 'coal and food', stay: true, go: () => show(`${w.name}: supplier`, [null, ...Object.keys(SUPPLIES)].map(what => ({ name: what ? SUPPLIES[what].name : 'Coal and food', needs: w.job === 'supply' && w.supplies === what ? 'now' : what ? SUPPLIES[what].to : 'what is needed most', go: () => {
+        const wait = later('supply'); w.supplies = what; workers.order(w, 'supply'); contracts.wait = 0; say(`${w.name} ${doesOf(w)} from 9:00 to 17:00 for ${euro(PAY)} a day${wait}`); } }))) });
     }
     show(w.coming ? `${w.name} is on the way` : title, rows, at);
   }
@@ -963,8 +966,33 @@ function start(saved) {
   const heapsAt = market => bunkers.list.filter(b => b.pile && b.n && inYard(markets.yard(market), b.x, b.z, 0.5));
   /** Everything that can be sold at a market now, as [kind, how many]: from its table for selling, from the ground and the handcarts on its parking area, and from the hands. */
   function goods(market) {
+    if (items.stale) items.refresh();      // so that nothing that was just sold is counted again
     const heaps = heapsAt(market).flatMap(b => Array(b.n).fill({ kind: b.kind })), all = [...markets.selling(market), ...heaps, ...parkedAt(market).filter(c => !c.berth).flatMap(c => c.load), ...markets.lying(market, items.near)].map(it => it.kind).concat(items.all).flatMap(k => inCrate(k)?.n ? Array(inCrate(k).n).fill(inCrate(k).kind) : [k]);      // what is in crates too
     return Object.keys(PRICES).map(kind => [kind, all.filter(k => k === kind).length]);
+  }
+  /** What a used thing is worth at a market, or 0 when nobody buys it: less when it is worn, more with fuel or bullets in it. */
+  function oddWorth(kind, wear = 0) {
+    const mag = magOf(kind); if (mag) return Math.floor(PRICES[mag.base] * mag.n / mag.most); const { gun, tool, life } = ITEMS[kind], full = ODDS[kind]; if (!full) return 0; if (kind === 'backpack') return bag.packs[wear]?.length ? 0 : full;
+    if (gun) return full + Math.floor(PRICES[gun.mag] * wear / gun.holds); if (kind === 'canister' || isTank(kind)) return full + Math.floor(wear / LITRES * TEN_LITRES.fuel); return tool && life ? Math.max(1, Math.floor(full * leftOf(kind, wear))) : full;
+  }
+  /** Everything else at a market that somebody pays for: tools, containers, seeds, liquids. Each is { key, n, name, pays, sell }, one for every kind. goods: kinds of goods that have no row of their own. Crates and barrels only go when they are empty, and pallets when nothing is on them. */
+  function oddsAt(market) {
+    if (items.stale) items.refresh();
+    const all = new Map(), add = (key, n, pays, name, sell) => { if (!pays) return; const o = all.get(key) ?? all.set(key, { key, n: 0, pays: 0, name, sells: [] }).get(key); o.n += n; o.pays += pays; o.sells.push(sell); };
+    const one = (kind, wear, off, turn, bare) => {
+      const crate = inCrate(kind), drum = inBarrel(kind), wet = drum?.n && TEN_LITRES[drum.kind];
+      if (crate?.n) { if (!(crate.kind in PRICES)) add(crate.kind, crate.n, crate.n * oddWorth(crate.kind), n => some(n, crate.kind), () => turn('crate')); return; }
+      if (wet) return add('liquid ' + drum.kind, drum.n, drum.n * wet, n => `${(n * LITRES).toLocaleString('en-US')} L of ${LIQUIDS[drum.kind].name}`, () => turn('barrel')); if (!bare() || kind in PRICES) return;
+      const base = drum ? 'barrel' : magOf(kind)?.base ?? kind; add(base, 1, oddWorth(drum ? 'barrel' : kind, wear), n => some(n, base), off);
+    };
+    // Whether nothing lies on it. What is of the same kind and goes too doesn't count.
+    const bareIn = (list, it) => () => { const base = baseOf(it.kind); if (base !== 'pallet' && base !== 'crate' && base !== 'barrel') return true; const wide = base === 'pallet' ? 1 : 0.35; return !list.some(o => { if (o === it || o.y < it.y + 0.05) return false; const dx = o.x - it.x, dz = o.z - it.z, s = Math.sin(it.turn), c = Math.cos(it.turn); if (base === 'pallet' ? Math.abs(dx * c - dz * s) > 0.52 || Math.abs(dx * s + dz * c) > wide : Math.hypot(dx, dz) > wide) return false; return baseOf(o.kind) !== base || !!(inCrate(o.kind)?.n || inBarrel(o.kind)?.n) || !bareIn(list, o)(); }); };
+    for (const [tops, c] of [[markets, market], ...parkedAt(market).filter(c => !c.berth).map(c => [kitOf(c), c])]) for (const it of c === market ? markets.selling(c) : [...c.load]) one(it.kind, it.wear, () => tops.off(c, it), kind => tops.turnInto(c, it, kind), bareIn(c.load, it));
+    const lying = markets.lying(market, [...items.near]); for (const it of lying) one(it.kind, it.wear, () => items.forget(it), kind => { it.kind = kind; items.stale = true; }, bareIn(lying, it));
+    const was = { ...items.held }; for (const h of items.order) one(items.held[h], items.wear[h], () => items.use(k => k === was[h]), kind => { items.held[h] = kind; }, () => true);
+    for (const c of parkedAt(market)) if (c.liquid?.n && TEN_LITRES[c.liquid.kind]) { const { kind, n } = c.liquid; add('liquid ' + kind, n, n * TEN_LITRES[kind], n => `${(n * LITRES).toLocaleString('en-US')} L of ${LIQUIDS[kind].name}`, () => hoses.fill(c, null, 0)); }
+    for (const b of heapsAt(market)) if (!(b.kind in PRICES)) add(b.kind, b.n, b.n * oddWorth(b.kind), n => some(n, b.kind), () => bunkers.remove(b));
+    return [...all.values()];
   }
   const worth = list => list.reduce((sum, [kind, n]) => sum + n * PRICES[kind], 0), euro = n => '€' + n.toLocaleString('en-US');
   /** A free place on the parking area of a market for something small, or for an animal, the closest to its counter first, or null. */
@@ -1006,7 +1034,7 @@ function start(saved) {
   }
   /** The carts and trucks on the parking area, sold one by one. Tool racks on them go along, for what they are made of. Nothing else may be on them. The horse in a cart stays, horses are sold on their own. */
   const motorWorth = kind => Object.entries(ENGINES[kind].from).reduce((n, [k, m]) => n + m * PRICES[k], 0);
-  const racksOn = c => racks.list.filter(r => r.cart === c), paidFor = c => CART_PRICE[kitOf(c) !== carts ? kitOf(c).nameOf(c) : c.big ? 'big' : 'small'] + racksOn(c).filter(r => !isRear(r)).reduce((sum, r) => sum + r.plank * PRICES.plank + r.stick * PRICES.stick + r.iron * PRICES.iron, 0) + (c.gauge ? PRICES.screen : 0) + (c.turbo ? PRICES.turbo : 0) - (c.motorless ? motorWorth('engine') : c.motorKind ? motorWorth('engine') - motorWorth(c.motorKind) : 0) + (c.tankIron ?? 0) * PRICES.iron;      // an engine is made from four iron bars, fuel tanks see TANKS
+  const racksOn = c => racks.list.filter(r => r.cart === c), paidFor = c => CART_PRICE[kitOf(c) !== carts ? kitOf(c).nameOf(c) : c.big ? 'big' : 'small'] + racksOn(c).filter(r => !isRear(r)).reduce((sum, r) => sum + r.plank * PRICES.plank + r.stick * PRICES.stick + r.iron * PRICES.iron, 0) + (c.gauge ? PRICES.screen : 0) + (c.turbo ? PRICES.turbo : 0) - (c.motorless ? motorWorth('engine') : c.motorKind ? motorWorth('engine') - motorWorth(c.motorKind) : 0) + (c.tankIron ?? 0) * PRICES.iron - Math.max(0, (c.model?.parts?.hitch ?? 0) - (c.has?.hitch ?? 0)) * PRICES.iron;      // an engine is made from four iron bars, a hitch from one, fuel tanks see TANKS
   /** Why one can't be sold now, or null. */
   const unsold = c => racksOn(c).some(r => r.load.length) ? `Take the ${racksOn(c).some(r => r.load.length && r.fuel) ? 'canisters' : racksOn(c).some(r => r.load.length && r.hose) ? 'hoses' : 'tools'} off the racks first` : holding({ kit: kitOf(c), it: c }, true);
   function sellCart(market) {
@@ -1019,27 +1047,42 @@ function start(saved) {
       say(`You sold the ${name}${extra.length ? ` with ${extra.length} ${extra.every(r => !r.fuel && !r.hose) ? 'tool ' : extra.every(r => r.fuel) ? 'fuel ' : extra.every(r => r.hose) ? 'hose ' : ''}rack${extra.length > 1 ? 's' : ''}` : ''} for ${euro(paid)}${horse ? '. The horse stays here' : ''}`);
     });
   }
+  /** The menu for all that has no row in the first one. more: goods that found no room there, as [kind, how many]. page: nine at a time. */
+  function sellOdds(market, page = 0) {
+    const rest = tradeRows(market).more.map(([kind, n]) => ({ kind, n, pays: n * PRICES[kind], name: n => some(n, kind) })), all = [...rest, ...oddsAt(market)], pages = Math.ceil(all.length / 9), at = page < pages ? page : 0, shown = all.slice(at * 9, at * 9 + 9); if (!all.length) return builder.close();
+    builder.list('Sell something else', [...shown.map(o => ({ name: `Sell ${o.name(o.n)}`, needs: euro(o.pays), stay: all.length > 1 })), ...(pages > 1 ? [{ name: 'More', needs: `page ${at + 1} of ${pages}`, stay: true }] : [])], i => {
+      if (i === shown.length) return sellOdds(market, at + 1); const { kind, key } = shown[i]; if (kind) { sellGoods(market, [[kind, goods(market).find(([k]) => k === kind)[1]]]); if (all.length > 1) sellOdds(market, at); return; }
+      const now = oddsAt(market).find(o => o.key === key); if (!now) return say('That is not here any more'); for (const sell of now.sells) sell(); items.stale = true; money += now.pays; player.land = 0.5; heldFor = 0; player.hold(items.inHands); say(`You sold ${now.name(now.n)} for ${euro(now.pays)}`); shine(); if (all.length > 1) sellOdds(market, at);
+    });
+  }
+  /** Seven kinds of goods fit in the menu. When there are more, one that isn't here is left out, the last one first. more: those that are here and still found no room. */
+  function tradeRows(market) {
+    const every = goods(market), list = [...every], more = []; while (list.length > 7) { const k = list.findLastIndex(([, n]) => !n), [out] = list.splice(k < 0 ? list.length - 1 : k, 1); if (k < 0) more.unshift(out); } return { every, list, more };
+  }
   /** The menu of a market: what is there and what it brings. Carts have a menu of their own, so that they are never sold along with the rest. */
   function trade(market) {
-    // Seven kinds of goods fit in the menu. When there are more, one that isn't here is left out, the last one first.
-    const every = goods(market), all = worth(every), list = [...every]; while (list.length > 7) { const k = list.findLastIndex(([, n]) => !n); list.splice(k < 0 ? list.findIndex(([kind]) => kind === 'stick') : k, 1); }
-    const parked = parkedAt(market).length + horsesAt(market).length + flockAt(market, sheep).length + flockAt(market, chickens).length + flockAt(market, pigs).length + flockAt(market, foals).length, rows = [{ name: 'Sell everything', needs: euro(all), off: !all }, ...list.map(([kind, n]) => ({ name: `Sell ${n ? some(n, kind) : many(kind)}`, needs: n ? euro(n * PRICES[kind]) : `${euro(PRICES[kind])} each`, off: !n })),
-      { name: 'Sell a vehicle or animal', needs: parked ? `${parked} here` : 'none here', off: !parked, stay: !!parked }];
+    const { every, list, more } = tradeRows(market), all = worth(every), odd = more.length + oddsAt(market).length;
+    const parked = parkedAt(market).length + horsesAt(market).length + flockAt(market, sheep).length + flockAt(market, chickens).length + flockAt(market, pigs).length + flockAt(market, foals).length, rows = [{ name: 'Sell all goods', needs: euro(all), off: !all }, ...list.map(([kind, n]) => ({ name: `Sell ${n ? some(n, kind) : many(kind)}`, needs: n ? euro(n * PRICES[kind]) : `${euro(PRICES[kind])} each`, off: !n })),
+      { name: 'Sell a vehicle or animal', needs: parked ? `${parked} here` : 'none here', off: !parked, stay: !!parked }, { name: 'Sell something else', needs: odd ? `${odd} ${odd === 1 ? 'kind' : 'kinds'} here` : 'tools, crates, fuel', off: !odd, stay: !!odd }];
     builder.list('Sell', rows, i => {
-      if (i === rows.length - 1) return parked ? sellCart(market) : say('Bring a cart, a truck or an animal to the parking area to sell it');
-      const now = goods(market), chosen = (i ? now.filter(([kind]) => kind === list[i - 1][0]) : now).filter(([, n]) => n); if (!chosen.length) return say(i ? `There ${isMass(list[i - 1][0]) ? 'is' : 'are'} no ${many(list[i - 1][0])} here to sell` : 'There is nothing here to sell');
-      for (const [kind] of chosen) {
-        for (const [tops, c] of [[markets, market], ...parkedAt(market).filter(c => !c.berth).map(c => [kitOf(c), c])]) for (const it of (c === market ? markets.selling(c) : c.load).filter(it => it.kind === kind).sort((a, b) => b.y - a.y)) tops.off(c, it);
-        for (const b of heapsAt(market)) if (b.kind === kind) bunkers.remove(b);
-        for (const it of markets.lying(market, [...items.near]).filter(it => it.kind === kind).sort((a, b) => b.y - a.y)) items.forget(it);
-        // Crates stay behind, empty.
-        for (const [tops, c] of [[markets, market], ...parkedAt(market).filter(c => !c.berth).map(c => [kitOf(c), c])]) for (const it of c.load) if (inCrate(it.kind)?.kind === kind) tops.turnInto(c, it, 'crate');
-        for (const it of markets.lying(market, items.near)) if (inCrate(it.kind)?.kind === kind) { it.kind = 'crate'; items.stale = true; }
-        while (items.use(k => k === kind));
-      }
-      const got = worth(chosen); money += got; player.land = 0.5; heldFor = 0; player.hold(items.inHands); say(`You sold ${chosen.map(([kind, n]) => some(n, kind)).join(', ')} for ${euro(got)}`);
-      shine();
+      if (i === rows.length - 1) return odd ? sellOdds(market) : say('Bring tools, crates, barrels or a tanker here to sell them'); if (i === rows.length - 2) return parked ? sellCart(market) : say('Bring a cart, a truck or an animal to the parking area to sell it');
+      const now = goods(market), chosen = (i ? now.filter(([kind]) => kind === list[i - 1][0]) : now).filter(([, n]) => n); if (!chosen.length) return say(i ? `There ${isMass(list[i - 1][0]) ? 'is' : 'are'} no ${many(list[i - 1][0])} here to sell` : 'There are no goods here to sell');
+      sellGoods(market, chosen);
     });
+  }
+  /** Sells all there is of some kinds of goods, as [kind, how many]. */
+  function sellGoods(market, chosen) {
+    for (const [kind] of chosen) {
+      for (const [tops, c] of [[markets, market], ...parkedAt(market).filter(c => !c.berth).map(c => [kitOf(c), c])]) for (const it of (c === market ? markets.selling(c) : c.load).filter(it => it.kind === kind).sort((a, b) => b.y - a.y)) tops.off(c, it);
+      for (const b of heapsAt(market)) if (b.kind === kind) bunkers.remove(b);
+      for (const it of markets.lying(market, [...items.near]).filter(it => it.kind === kind).sort((a, b) => b.y - a.y)) items.forget(it);
+      // Crates stay behind, empty.
+      for (const [tops, c] of [[markets, market], ...parkedAt(market).filter(c => !c.berth).map(c => [kitOf(c), c])]) for (const it of c.load) if (inCrate(it.kind)?.kind === kind) tops.turnInto(c, it, 'crate');
+      for (const it of markets.lying(market, items.near)) if (inCrate(it.kind)?.kind === kind) { it.kind = 'crate'; items.stale = true; }
+      while (items.use(k => k === kind));
+    }
+    const got = worth(chosen); money += got; player.land = 0.5; heldFor = 0; player.hold(items.inHands); say(`You sold ${chosen.map(([kind, n]) => some(n, kind)).join(', ')} for ${euro(got)}`);
+    shine();
   }
   /** What was sawn drops to the ground. */
   const sawn = (mill, r) => items.tumble(r.makes, r.count, sawmills.drops(mill), 0.55);
@@ -1422,9 +1465,9 @@ function start(saved) {
     if (got in SEEDS) items.put({ kind: got, x: at.x + (player.pos.x - at.x) * 0.45, z: at.z + (player.pos.z - at.z) * 0.45, turn: 1 });
     wear('shovel');
   }
-  /** Takes the berries off a bush. They fall on the ground on the player's side of it. */
-  function pickBerries(b) {
-    const dx = player.pos.x - b.x, dz = player.pos.z - b.z, l = Math.hypot(dx, dz), a = l > 0.1 ? Math.atan2(dx, dz) : view.yaw; bushes.pick(b, minutes);
+  /** Takes the berries off a bush. They fall on the ground on the side of whoever picks them. */
+  function pickBerries(b, from = player.pos) {
+    const dx = from.x - b.x, dz = from.z - b.z, l = Math.hypot(dx, dz), a = l > 0.1 ? Math.atan2(dx, dz) : view.yaw; bushes.pick(b, minutes);
     items.tumble('berries', BERRIES, [0, 0.6, -0.6, 1.2, -1.2, 0].map(d => ({ x: b.x + Math.sin(a + d) * 0.85, z: b.z + Math.cos(a + d) * 0.85, turn: a + d })), 0.45);
   }
   /** A blow of the axe on a berry bush, or on one that is still growing. */
@@ -1684,7 +1727,7 @@ function start(saved) {
     const barrel = inHand(k => inBarrel(k)?.kind === 'fuel'), motor = !here && ready && seen.power?.plan.liquid ? seen.power : null, sink = motor ? power : null, tanked = motor ?? here, fills = !!barrel && !!sink, taps = !!thing && draws(thing.kind), jug = taps || !sink ? null : items.jug(n => n > 0);      // motor: the generator that is looked at, if it runs on fuel. fills: a click empties the held barrel into its tank. Vehicles are only filled by a canister on their fuel tank or a hose. taps: it fills the canister from the barrel that is looked at. jug: the hand with the canister that it empties into the tank
     const tanker = here?.model?.vessel && !shafts ? here : null, held = tanker && inHand(inBarrel), full = held && inBarrel(held), wet = tanker?.liquid, taken = !tanker ? null : wet.kind === 'fuel' && items.jug(() => true) ? 'Fill the canister' : full?.n && (!wet.n || wet.kind === full.kind) && (tanker.model.vessel.takes?.includes(full.kind) ?? true) ? 'Pour it in' : full && !full.n && wet.n ? 'Fill the barrel' : null;      // taken: what a click does at the long tank of a tanker, with a canister or a barrel in the hands
     const drill = here?.kind === 'seeder' && hk === trailers && !cargo ? here : null;      // drill: the seeder that is looked at
-    const seat = [rack?.cart, gate, hatch?.owner, here].find(v => v && (v.big || kitOf(v) === trucks)) ?? null;      // seat: the vehicle that F gets into, also when the crosshair is on a rack or the tailgate of it
+    const seat = [rack?.cart, gate, hatch?.owner, here].find(v => v && kitOf(v) !== trailers) ?? null;      // seat: the vehicle that F gets into, or the handcart that it takes, also when the crosshair is on a rack or the tailgate of it
     const undo = fire ? !fire.lit : !!table && !ready;
     const built = here ? { kit: hk, it: here } : ready ? { kit, it: table } : null, goal = items.holds('hammer') && !pick && !sack ? built : null, hits = goal ? cracks.get(goal.it) ?? 0 : 0;      // goal: the finished thing that the hammer would hit
     if (wrecking && (wrecking !== goal?.it || !coarse && !input.pressing())) wrecking = null;
@@ -1802,7 +1845,7 @@ function start(saved) {
       if (here.front) { const { front } = here; trailers.unhitch(here); say(here.model.fixed ? `The ${hk.nameOf(here)} is off the ${front.model.name}` : `The ${hk.nameOf(here)} is loose`); } else if (pulls) { trailers.hitch(here, pulls); say(`The ${hk.nameOf(here)} is ${here.model.fixed ? 'on' : 'hitched to'} the ${pulls.model.name}`); } else { const bare = trailers.before(here, true); say(bare ? `The ${bare.model.name} needs ${bare.has.hitch ? 'a second' : 'a'} hitch to pull it` : here.model.from); }
       player.land = 0.5; heldFor = 0;
     }
-    else if (here && hk !== trailers && (tapped || wantsUse && !cargo)) { if (hk === trucks && !tapped && !coarse) say(`${items.next ? 'Empty your hands and press' : 'Press'} F to drive the ${hk.nameOf(here)}`); else if (climbIn(here)) return tell(null); }
+    else if (here && hk !== trailers && (tapped || wantsUse && !cargo)) { if ((hk === trucks || !here.big) && !tapped && !coarse) say(`${items.next ? 'Empty your hands and press' : 'Press'} F to ${hk === trucks ? 'drive' : 'pull'} the ${hk.nameOf(here)}`); else if (climbIn(here)) return tell(null); }
     else if (wantsUse && seen.loaded && items.room('pallet')) say(LOADED);
     else if (wantsUse && cargo) { items.give(hk.off(cargo.cart, cargo.it), pos.x, pos.z, cargo.it.wear); turnTo(cargo.cart); player.land = 0.6; heldFor = 0; }
     else if (wantsUse && fire && fires.ready(fire)) { fires.light(fire); player.land = 0.7; }
@@ -1897,7 +1940,7 @@ function start(saved) {
       tell((give ? `<b>E</b> Add the ${nameOf(give)} ` : room ? `<b>E</b> Pick up the ${next} ` : '') + `<span class="info">${left}</span>` + (fire.lit ? '' : ' <b>X</b> Remove'), give ? 'Add' : room ? 'Pick up' : null, hook, left);
     } else if (ready && rack) {
       const left = `${capital(racks.nameOf(rack))}: ` + (rack.load.length ? racks.tools(rack) : 'empty');
-      tell((tool ? `<b>E</b> Take the ${the(tool.it)} ` : hangs ? `<b>E</b> ${rack.fuel ? 'Put the' : 'Hang up the'} ${last} ${rack.fuel ? 'on the rack ' : ''}` : '') + (seat && !last ? '<b>F</b> Drive ' : '') + `<span class="info">${left}</span>` + raze, work, hook, left);
+      tell((tool ? `<b>E</b> Take the ${the(tool.it)} ` : hangs ? `<b>E</b> ${rack.fuel ? 'Put the' : 'Hang up the'} ${last} ${rack.fuel ? 'on the rack ' : ''}` : '') + (seat && !last ? `<b>F</b> ${kitOf(seat) === carts && !seat.big ? 'Pull' : 'Drive'} ` : '') + `<span class="info">${left}</span>` + raze, work, hook, left);
     } else if (door) tell(`<b>E</b> ${gate?.model.gate.ramp ? door.open ? 'Raise' : 'Lower' : door.open ? 'Close' : 'Open'} the ${gate ? gate.model.gate.ramp ? 'ramp' : 'tailgate' : hatch ? HOODS[hatch.owner.kind].name : door.type !== 'leaf' ? 'gate' : 'door'} ` + (last ? drop : seat?.misses ? `<span class="info">The ${seat.model.name} has no ${seat.without}</span>` : seat ? '<b>F</b> Drive ' : '') + raze, gate?.model.gate.ramp ? door.open ? 'Raise' : 'Lower' : door.open ? 'Close' : 'Open', hook);
     else if (ready && hall) { const old = !!goal && halls.isOld(hall); tell((old ? '<b>E</b> Rebuild with open sides ' : `<span class="info">${hall.plan.name}</span>`) + raze, old ? 'Rebuild' : null, hook, old ? 'Rebuild with open sides' : hall.plan.name); }
     else if (ready && seen.part) tell(`<span class="info">${nameOfPart(table)}</span>${raze}`, null, hook, nameOfPart(table));
@@ -2069,10 +2112,10 @@ function start(saved) {
     wish.set(m.x * c - m.y * s, 0, -m.x * s - m.y * c);
     if (cranking) crank(dt, m);
     const usedPhone = cell.open && input.takeUse(); if (usedPhone) closePhone();      // E puts it back
-    const wantsUse = !usedPhone && input.takeUse() && !out, jump = input.takeJump() && !out && !still && !levered, driving = !!truck?.driver, exits = coarse ? wantsUse : !!(driving || carts.pulled?.big || horses.ridden) && input.takeHitch() && !out; let usedUp = driving;      // exits: F, or the first button on a phone, on something that is ridden or driven. usedUp: this press of E has already done something
+    const wantsUse = !usedPhone && input.takeUse() && !out, jump = input.takeJump() && !out && !still && !levered, driving = !!truck?.driver, exits = coarse ? wantsUse : !!(driving || carts.pulled || horses.ridden) && input.takeHitch() && !out; let usedUp = driving;      // exits: F, or the first button on a phone, on something that is ridden, driven or pulled. usedUp: this press of E has already done something
     const upOn = !!(driving || carts.pulled?.big || horses.ridden) && input.active && !out, mySwig = upOn ? flaskOn() : null; sips = upOn;
     if (mySwig && (coarse ? input.takePack() : wantsUse && !(horses.ridden && horses.handy()))) emptyFlask(mySwig);
-    else if (wantsUse && !coarse) { if (driving) say('Press F to get out'); else if (carts.pulled?.big || horses.ridden) pullTime = rideTime = 4; }      // for whoever is used to E: the keys show again
+    else if (wantsUse && !coarse) { if (driving) say('Press F to get out'); else if (carts.pulled || horses.ridden) pullTime = rideTime = 4; }      // for whoever is used to E: the keys show again
     if (driving) {
       driveTime += dt;
       const before = truck.heading;
@@ -2090,7 +2133,7 @@ function start(saved) {
         const d = before + Math.PI - view.yaw; view.yaw += trails(0, Math.atan2(Math.sin(d), Math.cos(d)), Math.atan2(Math.sin(d), Math.cos(d)) + truck.heading - before, 2.2, went);
       }
     } else {
-      if (carts.pulled && (carts.pulled.big ? exits : wantsUse)) { if (carts.pulled.big) carts.pulled.stopping = true; else letGo(); usedUp = true; }      // the horse stops first
+      if (carts.pulled && exits) { if (carts.pulled.big) carts.pulled.stopping = true; else letGo(); usedUp = true; }      // the horse stops first
       if (carts.pulled?.stopping && Math.abs(carts.pulled.v) < 0.3) { letGo(); usedUp = true; }
       if (still && player.grounded) { const k = Math.exp(-20 * dt); player.vel.x *= k; player.vel.z *= k; }
       if (desk?.it) atChair(dt); else if (horses.ridden) { rideTime += dt; astride(dt, horses.ride(dt, wish, m.run)); } else if (carts.pulled?.big) driveCart(dt, m); else if (carts.pulled) pullCart(dt, m); else player.update(dt, wish, m.run, jump && !cranking, first && input.active && !cranking ? view.yaw + Math.PI : undefined);
@@ -2109,7 +2152,7 @@ function start(saved) {
     if (horses.ridden) onHorse(wantsUse, exits); else if (atTruck) { const taps = input.takeBuild() && coarse, switches = input.takeChoice().remove || taps; builder.close(); stopPlacing(); $('build').hidden = true; hitching(jump, switches, pipes); } else if (carts.pulled) {
       input.takeHitch(); input.takeBuild(); input.takeChoice(); builder.close(); stopPlacing(); $('build').hidden = true; items.mark(null);
       const parking = markets.list.some(m => markets.done(m) && inYard(markets.yard(m), carts.pulled.x, carts.pulled.z));
-      const { big } = carts.pulled, keys = big ? '<b>W S</b> Drive <b>A D</b> Steer <b>Shift</b> Faster <b>F</b> Get off' : '<b>W</b> Pull <b>S</b> Push back <b>E</b> Let go', sell = big ? 'Get off here to sell it at the market' : 'Let go here to sell it at the market';
+      const { big } = carts.pulled, keys = big ? '<b>W S</b> Drive <b>A D</b> Steer <b>Shift</b> Faster <b>F</b> Get off' : '<b>W</b> Pull <b>S</b> Push back <b>F</b> Let go', sell = big ? 'Get off here to sell it at the market' : 'Let go here to sell it at the market';
       tell(input.active && !out && (parking || pullTime < 7 || Math.abs(carts.pulled.v) < 0.2) ? keys + (parking ? ` <span class="info">${sell}</span>` : '') : null, input.active && !out ? big ? 'Get off' : 'Let go' : null, null, parking ? sell : undefined);
     } else gather(dt, wantsUse && !usedUp);
     if (atTruck || carts.pulled || horses.ridden) { planting.show(null); fields.show(null); } if (atTruck || carts.pulled || horses.ridden || ghost || builder.mode || out) houses.mark(null);
