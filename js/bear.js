@@ -40,6 +40,7 @@ export class Bears extends Deer {
   /** bushes: what it eats. minutes(): the time. hit(much): the player gets a blow. growls(far, side): its voice. tell(text): a note for the player. sees(s): called while it is awake, for others who should run. */
   constructor(scene, saved, kit) { super(scene, null); Object.assign(this, kit); this.reset(saved); }
   reset(saved) { super.reset(saved); this.dens = new Map(); }
+  lives(key) { return chance('bear ' + key) < LIVES && !(this.missing(key) > 0); }
   get tough() { return BEAR.tough; }
   get girth() { return 0.42; }
   get nimble() { return 0.32; }

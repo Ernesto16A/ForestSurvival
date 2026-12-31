@@ -7,8 +7,8 @@ const SLOW = 2.5, OFF = 0.65, ASKEW = 0.42;      // SLOW: top speed up there. OF
 /** All trucks and all trailers there are, filled in by trailers.js. */
 export const fleet = { trucks: () => [], trailers: () => [] };
 const everyone = () => [...fleet.trucks(), ...fleet.trailers()], wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (v, m) => Math.min(m, Math.max(-m, v));
-/** What pulls it, or itself. */
-const head = v => v.truck ?? v;
+/** The first of the row it hangs in, a truck or not, or itself. */
+const head = v => { while (v.front) v = v.front; return v.truck ?? v; };
 
 /** The ramp at the back, in two halves that fold against each other when it is up. at: the gate in the model. bench: the tools of the builder, see truck.js. first: the number of its first panel. */
 export function rampOf({ piece, box, body }, C, { z, y, long, wide }, first) {
@@ -31,7 +31,7 @@ export const own = (c, { x, z }) => { const dx = x - c.pos.x, dz = z - c.pos.z; 
 /** How high its floor or its ramp is at a place. Only the way along it counts, so that no wheel drops off the side. */
 export function floorOf(c, x, z) {
   const { along } = own(c, { x, z }), { z: end, y, long } = c.model.gate; if (along >= end) return c.heightAt(along) + y;
-  const low = groundAt(x, z), t = Math.min(1, (end - along) / long); return low + (c.heightAt(end) + y - low) * (1 - t);
+  const low = groundAt(x, z, Math.max(0, c.pos.y)), t = Math.min(1, (end - along) / long); return low + (c.heightAt(end) + y - low) * (1 - t);
 }
 /** How high the ramp is under someone on foot, who also ends up on top of one that comes down on them, or -Infinity when they are not on it. */
 export function rampUnder(c, pos) {
@@ -50,8 +50,10 @@ export const holds = (c, v) => span(c, v)[0] >= floor(c)[0] - 0.1;
 export const ridersOf = c => c.model?.gate?.ramp ? everyone().filter(v => v.onto === c) : [];
 /** Whether it is on the way with a truck that is being driven, on a trailer. */
 export const carried = v => { for (let c = v.onto; c; c = c.onto) if (c.truck?.driver) return true; return false; };
+/** Whether it is a dolly that stands below the floor of a trailer, hitched or not. */
+const under = (c, o) => { if (o.kind !== 'dolly') return false; const { side, along } = own(c, o.pos), [from, to] = floor(c); return Math.abs(side) < 1.6 && along > from && along < to + 1; };
 /** Whether two vehicles can't touch, because one of them is up on a trailer and the other one isn't. */
-export const apart = (v, o) => !!(o.onto && o.onto !== v.onto && holds(o.onto, o)) || !!v.onto && (o === v.onto || head(o) === head(v.onto));
+export const apart = (v, o) => !!(o.onto && o.onto !== v.onto && holds(o.onto, o)) || !!v.onto && (o === v.onto || head(o) === head(v.onto) || under(v.onto, o));
 
 /** Called after a vehicle has moved: whether it starts up a ramp, or has left one. */
 export function board(v) {

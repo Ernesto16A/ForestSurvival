@@ -132,10 +132,12 @@ export class Tower {
   takes(t, kind) { return !!STAGES[t.stage]?.needs[kind] && this.short(t, kind) > 0; }
   add(t, kind, n = 1) { t.have[kind] = (t.have[kind] ?? 0) + n; const bare = t.drawn; this.grow(t); if (t.drawn !== bare) this.settle(); }
   /** Goes on to the next stage when everything is there. The last one also needs power. */
-  grow(t) {
-    const s = STAGES[t.stage]; if (s && Object.keys({ ...s.needs, ...s.wet }).every(k => !this.short(t, k)) && !(t.stage === 2 && this.dark(t))) { t.stage++; t.have = {}; if (t.stage > 2) { t.built = Math.floor(this.now / 1440) + 1; t.party = this.evening(this.now); } this.dress(t); this.settle(); this.say(t.stage > 2 ? 'The monument is finished! Tonight there are fireworks over the tower, from 21:00' : `Stage ${t.stage} of the monument is finished. ${s.gives}`); return; }
+  grow(t, sure = false) {
+    const s = STAGES[t.stage]; if (s && Object.keys({ ...s.needs, ...s.wet }).every(k => !this.short(t, k)) && (sure || !(t.stage === 2 && this.dark(t)))) { t.stage++; t.have = {}; if (t.stage > 2) { t.built = Math.floor(this.now / 1440) + 1; t.party = this.evening(this.now); } this.dress(t); this.settle(); this.say(t.stage > 2 ? 'The monument is finished! Tonight there are fireworks over the tower, from 21:00' : `Stage ${t.stage} of the monument is finished. ${s.gives}`); return; }
     this.dress(t);
   }
+  /** All stages at once, with everything they need, also without power. */
+  finish(t) { const { say } = this; this.say = () => {}; while (!this.done(t)) { const { needs, wet } = STAGES[t.stage]; t.have = { ...needs, ...wet }; this.grow(t, true); } this.say = say; }
   now = 0;
   evening(m) { const h = m % 1440; return h >= PARTY || h < 240 ? m : Math.floor(m / 1440) * 1440 + PARTY; }
   /** Why it has no power, or null. */

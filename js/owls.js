@@ -39,15 +39,15 @@ function clear(all, a, b, dip, leaves) {
 }
 
 // ---------- for testing: a mark on every owl that shows through the trees ----------
-const RING = 40, MARKS = { calls: '#7dff7a', awake: '#ffd23f', quiet: '#ff5a43', flies: '#ffffff', sleeps: '#9fc4ff' };      // RING: how far below the middle of the picture the words are
-function badge() { const c = document.createElement('canvas'); c.width = 256; c.height = 160; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, fog: false, toneMapped: false, sizeAttenuation: false })); m.material.map.colorSpace = THREE.SRGBColorSpace; m.scale.set(0.16, 0.1, 1); m.renderOrder = 999; m.userData.ctx = c.getContext('2d'); return m; }
-function label(m, words, state) {
+const RING = 40, MARKS = { angry: '#ff5a43', den: '#ffffff', calls: '#7dff7a', awake: '#ffd23f', quiet: '#ff5a43', flies: '#ffffff', sleeps: '#9fc4ff' };      // RING: how far below the middle of the picture the words are
+export function badge() { const c = document.createElement('canvas'); c.width = 256; c.height = 160; const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false, depthWrite: false, fog: false, toneMapped: false, sizeAttenuation: false })); m.material.map.colorSpace = THREE.SRGBColorSpace; m.scale.set(0.16, 0.1, 1); m.renderOrder = 999; m.userData.ctx = c.getContext('2d'); return m; }
+export function label(m, words, state) {
   const key = words + state; if (m.userData.key === key) return; m.userData.key = key; const g = m.userData.ctx; g.clearRect(0, 0, 256, 160); g.strokeStyle = g.fillStyle = MARKS[state]; g.lineWidth = state === 'calls' ? 12 : 7; g.beginPath(); g.arc(128, 60, state === 'calls' ? 44 : 34, 0, 7); g.stroke();
-  g.font = '700 38px sans-serif'; g.textAlign = 'center'; g.lineWidth = 8; g.strokeStyle = '#14110d'; g.lineJoin = 'round'; g.strokeText(words, 128, 80 + RING + 22); g.fillText(words, 128, 80 + RING + 22); m.material.map.needsUpdate = true;
+  g.font = '700 38px sans-serif'; g.textAlign = 'center'; g.lineWidth = 8; g.strokeStyle = '#14110d'; g.lineJoin = 'round'; g.strokeText(words, 128, 80 + RING + 22, 244); g.fillText(words, 128, 80 + RING + 22, 244); m.material.map.needsUpdate = true;
 }
 
 export class Owls {
-  /** marked: whether they show through the trees, for testing. The command /owls switches it. */
+  /** marked: whether they show through the trees, for testing. The command /show owl switches it. */
   marked = false;
   /** list: the ones around the player. shot: where one was shot and until which night no other comes. dangers(): what they are afraid of, as [{ x, z }]: enemies, once there are any. */
   constructor(scene, saved) { Object.assign(this, { scene, list: [], areas: new Map(), dangers: () => [], turn: 0, night: 0 }); this.reset(saved); }

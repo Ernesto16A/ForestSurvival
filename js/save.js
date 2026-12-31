@@ -7,7 +7,7 @@ const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2
 /** Trucks and trailers used to have sides that came off. Those that lie or are carried somewhere are a plank now. */
 export const withoutSides = s => { const text = JSON.stringify(s ?? {}); return /"(truck|trailer|semi)(side|end)"/.test(text) ? JSON.parse(text.replace(/"(truck|trailer|semi)(side|end)"/g, '"plank"')) : s; };
 
-/** On 29 December 2026 a click with a canister emptied the fuel tank of the refinery and the big tanker trailer in Ernest's city. Gives that fuel back, once, in that one game. */
+/** On 29 December 2026 a click with a canister emptied the fuel tank of the refinery and the big tanker trailer in one city. Gives that fuel back, once, in that one game. */
 export const refund = s => {
   if (!s || s.refunded || !(s.minutes > 138000)) return s; const h = s.halls?.find(h => h.unit === 'refinery' && Math.abs(h.x - 19) < 3 && Math.abs(h.z + 49) < 3); if (!h) return s;
   s = plain(s); const mine = s.halls.find(o => o.unit === 'refinery' && o.x === h.x && o.z === h.z), t = s.trailers?.find(t => t.kind === 'tanktrailer' && !t.liquid); mine.goods = [100, mine.goods?.[1] ?? 0, mine.goods?.[2] ?? 0]; if (t) t.liquid = ['fuel', 900]; return s;

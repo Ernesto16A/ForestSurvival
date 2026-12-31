@@ -45,11 +45,11 @@ export class Troughs {
   constructor(scene, saved) { this.scene = scene; this.list = []; this.ghosts = ENDS.map(s => { const g = new THREE.Group(); g.add(tapOn(s, FAINT)); g.visible = false; scene.add(g); return g; }); this.reset(saved); }
   reset(saved) { for (const t of this.list) this.scene.remove(t.group); this.list = (saved ?? []).filter(s => s.kind in TROUGHS).map(s => this.make(s)); this.settle(); }
   /** has: how much of what it is made of is there. food: how many of each kind lie in it. water: the litres in it. mine: workers leave it alone. taps: the ends with a tap, 1 or -1. */
-  make({ x, z, turn = 0, kind, has = {}, food = {}, water = 0, taps = [], mine = false }) {
-    const t = { x, z, turn, kind, plan: TROUGHS[kind], has: { ...has }, food: { ...food }, water, mine, taps: ENDS.filter(s => taps.includes(s)), group: new THREE.Group(), inside: null }; for (const k in t.plan.cost) t.has[k] ??= 0;
+  make({ x, z, turn = 0, kind, set, has = {}, food = {}, water = 0, taps = [], mine = false }) {
+    const t = { x, z, turn, kind, set, plan: TROUGHS[kind], has: { ...has }, food: { ...food }, water, mine, taps: ENDS.filter(s => taps.includes(s)), group: new THREE.Group(), inside: null }; for (const k in t.plan.cost) t.has[k] ??= 0;
     t.group.position.set(x, groundAt(x, z), z); t.group.rotation.y = turn; arrange(t, GHOST); this.scene.add(t.group); this.show(t); return t;
   }
-  save() { return this.list.map(({ x, z, turn, kind, has, food, water, taps, mine }) => ({ x, z, turn, kind, has: { ...has }, ...(this.count({ food }) && { food: { ...food } }), ...(water && { water }), ...(mine && { mine }), ...(taps.length && { taps: [...taps] }) })); }
+  save() { return this.list.map(({ x, z, turn, kind, set, has, food, water, taps, mine }) => ({ x, z, turn, kind, ...(set && { set }), has: { ...has }, ...(this.count({ food }) && { food: { ...food } }), ...(water && { water }), ...(mine && { mine }), ...(taps.length && { taps: [...taps] }) })); }
   /** What is in it, drawn. */
   show(t) {
     if (t.inside) t.group.remove(t.inside); t.inside = new THREE.Group(); t.group.add(t.inside);
@@ -68,7 +68,7 @@ export class Troughs {
   done(t) { return Object.entries(t.plan.cost).every(([k, n]) => t.has[k] >= n); }
   takes(t, kind) { return kind in t.plan.cost && t.has[kind] < t.plan.cost[kind]; }
   add(t, kind) { t.has[kind]++; arrange(t, GHOST); this.show(t); this.settle(); }
-  lay(x, z, turn, kind) { this.list.push(this.make({ x, z, turn, kind })); }
+  lay(x, z, turn, kind, set) { this.list.push(this.make({ x, z, turn, kind, set })); }
   /** Gives back what it was made of, with the taps and the food. */
   remove(t) { this.scene.remove(t.group); this.list.splice(this.list.indexOf(t), 1); this.settle(); const back = { ...t.has, ...t.food }; if (t.taps.length) back.iron = t.taps.length * IRON_TAP; return back; }
   /** gates: { x, z, q } of the doors and gates on the ground, which have to stay free. */

@@ -6,7 +6,7 @@ import { BLOCKED, GHOST } from './fires.js';
 import { handItem, isLong, isSnap } from './items.js';
 import { KINDS } from './mines.js';
 import { massOf } from './bulk.js';
-import { bar, BELT, box, DECK, FIRST, founded, FULL, layBases, LANE, noBase, PEAK, point, REACH, same, START, STEEL, tilesUnder, UP } from './silos.js';
+import { bar, BELT, box, DECK, FIRST, founded, FULL, INLET, layBases, LANE, PEAK, point, REACH, same, STEEL, tilesUnder, UP } from './silos.js';
 
 /** What one square of conveyor is made of. */
 export const TILE = { beam: 1 };
@@ -77,12 +77,13 @@ function arrows([fx, fz], up, y, high) {
 
 export class Belts {
   /** list: squares { x, z, q, beam, load } and climbing parts { x, z, q, up, to, plank, beam, load }, whose x and z are their foot. up: where it ends above the silo that is at to.
+   *  hatch: the square at a long silo that leads into it, which comes with that silo. It has a `to` as well.
    *  load: { s, d, k }. k: what it is, d: the way it came onto this one, or -1 out of a mine, s: how far along it is. It reaches the middle at 0.5, and leaves a square at 1. */
   constructor(scene, saved, mines, silos) { Object.assign(this, { scene, mines, silos, list: [], squares: new Map(), wait: 0, group: new THREE.Group(), pools: {} }); scene.add(this.group); this.reset(saved); }
   reset(saved) { for (const b of this.list) if (b.group) this.scene.remove(b.group); this.list = []; for (const b of saved ?? []) if (b.path) this.older(b); else this.list.push(this.make(b)); this.settle(); }
   /** For a short time squares were made of a plank, and then of an iron bar. Those count as finished. */
-  make({ x, z, q = 0, up, to, plank = 0, iron = 0, beam = 0, load = [], base = false, set }) {
-    const b = { x, z, q, plank, iron, beam, load: load.map(([s, d, k]) => ({ s, d, k })) }; if (!up) return Object.assign(b, { iron: iron || plank, plank: 0, long: 1, end: 1, needs: TILE });
+  make({ x, z, q = 0, up, to, hatch, plank = 0, iron = 0, beam = 0, load = [], base = false, set }) {
+    const b = { x, z, q, plank, iron, beam, load: load.map(([s, d, k]) => ({ s, d, k })) }; if (hatch) return Object.assign(b, { to, hatch, long: 1, end: 1, needs: {} }); if (!up) return Object.assign(b, { iron: iron || plank, plank: 0, long: 1, end: 1, needs: TILE });
     const climb = far([x, z], up); Object.assign(b, { up, to, base, set, one: true, q: wayOf(up[0] - x, up[1] - z), climb, needs: needsOfBelt(climb), tiles: base ? tilesUnder([x, z], up) : [], group: new THREE.Group() }); b.group.position.set(x, 0, z); this.scene.add(b.group); return b;
   }
   /** Belts of older games ran from a mine to a silo in one piece, over corners. They become squares, and what was finished stays finished. */
@@ -95,25 +96,25 @@ export class Belts {
     let ready = done ? Infinity : Math.max(0, b.plank - (had || b.one ? 0 : needsOfBelt(climb).plank)); const free = new Set(this.list.map(o => keyOf(o.x, o.z))), made = cells.map(([x, z, q]) => free.has(keyOf(x, z)) ? null : this.make({ x, z, q, iron: ready-- > 0 ? 1 : 0 })); this.list.push(...made.filter(Boolean));
     if (done) for (const s of b.load ?? []) { const i = Math.max(0, Math.floor(s + 0.5)), t = made[i]; if (s > old && ramp) ramp.load.push({ s: 0.5 + s - old, d: ramp.q, k: b.kind }); else if (t) t.load.push({ s: Math.max(0, s + 0.5 - i), d: i && made[i - 1] ? made[i - 1].q : t.q, k: b.kind }); }
   }
-  save() { return this.list.map(({ x, z, q, up, to, plank, iron, beam, base, set, load }) => ({ x, z, ...(up ? { up, to, plank, ...(base && { base }), ...(set && { set }) } : { q }), beam, ...(iron && { iron }), ...(load.length && { load: load.map(o => [+o.s.toFixed(2), o.d, o.k]) }) })); }
+  save() { return this.list.map(({ x, z, q, up, to, hatch, plank, iron, beam, base, set, load }) => ({ x, z, ...(up ? { up, to, plank, ...(base && { base }), ...(set && { set }) } : { q, ...(hatch && { hatch, to }) }), beam, ...(iron && { iron }), ...(load.length && { load: load.map(o => [+o.s.toFixed(2), o.d, o.k]) }) })); }
 
   // ---------- which one leads to which ----------
   at(x, z) { return this.squares.get(keyOf(x, z)) ?? null; }
   /** The one that something goes onto next, or null: it ends here, or the next one moves against it. */
-  next(b) { if (b.up) return null; const [dx, dz] = DIRS[b.q], n = this.at(b.x + dx, b.z + dz); return n && turned(n.q + 2) !== b.q ? n : null; }
+  next(b) { if (b.to) return null; const [dx, dz] = DIRS[b.q], n = this.at(b.x + dx, b.z + dz); return n && turned(n.q + 2) !== b.q ? n : null; }
   /** The ones that lead onto it. */
-  feeders(b) { return [b.q, turned(b.q + 1), turned(b.q + 3)].map(d => this.at(b.x - DIRS[d][0], b.z - DIRS[d][1])).filter((n, i) => n && !n.up && n.q === [b.q, turned(b.q + 1), turned(b.q + 3)][i]); }
+  feeders(b) { return [b.q, turned(b.q + 1), turned(b.q + 3)].map(d => this.at(b.x - DIRS[d][0], b.z - DIRS[d][1])).filter((n, i) => n && !n.to && n.q === [b.q, turned(b.q + 1), turned(b.q + 3)][i]); }
   /** All from here on, and all that comes together there. */
   chain(b) { const out = []; for (let n = b; n && !out.includes(n); n = this.next(n)) out.push(n); return out; }
   before(b) { const out = [b]; for (let i = 0; i < out.length; i++) for (const n of this.feeders(out[i])) if (!out.includes(n)) out.push(n); return out; }
   /** The square in front of the way into a mine, and the way a conveyor moves there. */
   mouth(m) { const [x, z] = this.mines.outside(m), [a, c] = this.mines.outside(m, 2.5); return { x: cell(x), z: cell(z), q: wayOf(a - x, c - z) }; }
   /** The mine that a square brings things out of. */
-  mineOf(b) { return b.up ? null : this.mines.list.find(m => { const p = this.mouth(m); return p.x === b.x && p.z === b.z && turned(b.q + 2) !== p.q; }) ?? null; }
+  mineOf(b) { return b.to ? null : this.mines.list.find(m => { const p = this.mouth(m); return p.x === b.x && p.z === b.z && turned(b.q + 2) !== p.q; }) ?? null; }
   /** The conveyor at a mine. */
-  from(m) { const p = this.mouth(m), b = this.at(p.x, p.z); return b && !b.up && turned(b.q + 2) !== p.q ? b : null; }
-  siloOf(b) { return b.up ? this.silos.list.find(s => same(s, b.to)) ?? null : null; }
-  into(s) { return this.list.filter(b => b.up && same(b.to, s)); }
+  from(m) { const p = this.mouth(m), b = this.at(p.x, p.z); return b && !b.to && turned(b.q + 2) !== p.q ? b : null; }
+  siloOf(b) { return b.to ? this.silos.list.find(s => same(s, b.to)) ?? null : null; }
+  into(s) { return this.list.filter(b => b.to && same(b.to, s)); }
   idle(s) { return this.into(s); }
   /** What comes along here: what the mines behind it give, and what lies on it. */
   kinds(b) { return [...new Set(this.before(b).flatMap(n => { const m = this.mineOf(n); return [...(m ? [KINDS[m.kind].gives] : []), ...n.load.map(o => o.k)]; }))]; }
@@ -123,17 +124,17 @@ export class Belts {
   runs(b) { const all = this.chain(b), s = this.siloOf(all.at(-1)); return !!s && this.silos.done(s) && all.every(n => this.done(n)); }
 
   // ---------- building ----------
-  done(b) { return Object.keys(b.needs).every(k => has(b, k) >= b.needs[k]); }
+  done(b) { if (b.hatch) { const s = this.siloOf(b); return !!s && this.silos.done(s); } return Object.keys(b.needs).every(k => has(b, k) >= b.needs[k]); }
   /** Whether the foundations under the part that climbs are finished, and whether one of them is. */
   founded(b) { return !b.up || founded(this.silos.houses, b.tiles); }
   on(p) { return this.list.some(b => b.tiles?.some(([x, z]) => x === p.x && z === p.z)); }
   takes(b, kind) { return kind in b.needs && has(b, kind) < b.needs[kind] && this.founded(b); }
   add(b, kind) { b[kind]++; this.settle(); }
-  left(b) { return !b.up ? 'Conveyor: needs 1 frame beam' : !this.founded(b) ? `Conveyor up to the silo: ${FIRST.toLowerCase()}` : `Conveyor up to the silo: ${b.plank} of ${b.needs.plank} planks, ${has(b, 'beam')} of ${b.needs.beam} frame beam${b.needs.beam === 1 ? '' : 's'}`; }
+  left(b) { return b.hatch ? 'This belt comes with the silo' : !b.up ? 'Conveyor: needs 1 frame beam' : !this.founded(b) ? `Conveyor up to the silo: ${FIRST.toLowerCase()}` : `Conveyor up to the silo: ${b.plank} of ${b.needs.plank} planks, ${has(b, 'beam')} of ${b.needs.beam} frame beam${b.needs.beam === 1 ? '' : 's'}`; }
   /** What is said at a finished one. some(n, kind): so many of a kind. */
   about(b, some) {
     const all = this.chain(b), end = all.at(-1), s = this.siloOf(end), there = all.reduce((n, o) => n + o.load.length, 0), on = b.load.length ? `, ${some(b.load.length, b.load[0].k)} on it` : '';
-    if (b.up && !this.feeders(b).length) return 'Lay conveyors from a mine to its foot'; if (!s) return `Conveyor${on}. It doesn't lead to a silo yet`; if (all.some(n => !this.done(n))) return `Conveyor${on}. Finish the ones on the way to the silo first`;
+    if (b.to && !this.feeders(b).length) return b.hatch ? 'This belt leads into the silo. Lay conveyors from a mine to it' : 'Lay conveyors from a mine to its foot'; if (!s) return `Conveyor${on}. It doesn't lead to a silo yet`; if (all.some(n => !this.done(n))) return `Conveyor${on}. Finish the ones on the way to the silo first`;
     return s.n >= FULL && there ? 'The silo is full. Empty it first' : `Conveyor to the silo${on}`;
   }
   remove(b) {
@@ -143,16 +144,15 @@ export class Belts {
   bare(b) { const { houses } = this.silos, gone = b.tiles.map(([x, z]) => houses.has('base', x, z, 0)).filter(p => p && !p.stone && !p.log && !this.on(p) && !this.silos.on(p)); if (gone.length) houses.removeAll(gone); }
   /** Where the climbing part of a new silo is: its foot, and its end above the silo. */
   rampOf(s) { const e = point(s, -REACH, LANE), u = point(s, -UP, LANE); return { foot: [e.x, e.z].map(cell), up: [u.x, u.z] }; }
-  /** Why that has no room at a place for a silo, or null. free(cells): why a piece of ground has to stay free, or null. things: what lies around. */
-  noRamp(s, free, things) {
-    const { foot, up } = this.rampOf(s), big = things.filter(o => !o.kind || isLong(o.kind) || isSnap(o.kind)), l = far(foot, up), most = l * (START - 2) / (START - UP);
-    for (let d = 0; d <= most; d += 0.5) { const x = foot[0] + (up[0] - foot[0]) * d / l, z = foot[1] + (up[1] - foot[1]) * d / l, no = this.taken(x, z, big, null) ?? free({ x, z, hw: 0.35, hl: 0.35 }); if (no && !no.includes('silo')) return no; if (this.at(x, z)) return 'A conveyor is in the way'; }
-    return noBase(this.silos.houses, tilesUnder(foot, up), things);
-  }
-  /** Lays it for a new silo, with its foundations. */
+  /** The belt that leads into a long silo comes with it. */
+  layHatch(s) { const p = point(s, ...INLET), i = point(s, INLET[0], 0); this.list.push(this.make({ x: cell(p.x), z: cell(p.z), q: wayOf(i.x - p.x, i.z - p.z), to: { x: s.x, z: s.z }, hatch: true })); this.settle(); }
+  /** Whether a conveyor lies on any of these tiles of two by two metres. */
+  across(tiles) { return tiles.some(([x, z]) => [-0.5, 0.5].some(a => [-0.5, 0.5].some(b => this.at(x + a, z + b)))); }
+  /** Lays it for a silo with legs, with its foundations. */
   layRamp(s, set) { const { foot, up } = this.rampOf(s); layBases(this.silos.houses, tilesUnder(foot, up), set); this.list.push(this.make({ x: foot[0], z: foot[1], to: { x: s.x, z: s.z }, up, base: true, set })); this.settle(); }
   /** Why a square has no room, or null. mine: the one it would bring things out of. */
   taken(x, z, things, mine) {
+    if (this.at(x, z)?.hatch) return 'This belt leads into the silo. Lead others onto it';
     for (const b of this.list) if (b.up) { const [dx, dz] = DIRS[b.q], a = (x - b.x) * dx + (z - b.z) * dz, c = Math.abs((x - b.x) * dz - (z - b.z) * dx); if (a > -0.5 && a < b.climb + 1 && c < 0.8) return a < 0.5 ? 'The conveyor up to the silo starts here. Lead others onto it' : 'The conveyor up to the silo is in the way'; }
     for (const m of this.mines.list) { const r = this.mines.rockAt(m); if (Math.hypot(r.x - x, r.z - z) < 1.42) return 'Leave room to mine at the rock'; if (m !== mine && Math.abs(m.x - x) < 2 && Math.abs(m.z - z) < 2) return 'The mine is in the way'; }
     if (obstaclesNear(x, z).some(o => o.heap && Math.hypot(o.x - x, o.z - z) < o.r + 0.42)) return 'A heap is in the way. Pick it up first';
@@ -177,7 +177,7 @@ export class Belts {
       for (const o of this.mines.list) { if (this.from(o)) continue; const t = through(camera.position, look, o, 2); if (t < least) { least = t; m = o; } }
       const own = m ? null : this.mines.list.find(o => { const p = this.mouth(o); return p.x === cell(spot.x) && p.z === cell(spot.z); }), one = m ?? own, p = one ? this.mouth(one) : { x: cell(spot.x), z: cell(spot.z), q: turned(way + quarters) }, there = this.at(p.x, p.z), now = [p.x, p.z, p.q, !!one, this.list.length, there?.q, one && this.mines.done(one)].join();
       at = p; if (now !== key) {
-        key = now; mine = one && !there ? one : null; old = there && !there.up && !one ? there : null; const lie = things().filter(o => !o.kind || isLong(o.kind) || isSnap(o.kind));
+        key = now; mine = one && !there ? one : null; old = there && !there.to && !one ? there : null; const lie = things().filter(o => !o.kind || isLong(o.kind) || isSnap(o.kind));
         no = one && !this.mines.done(one) ? 'Finish the mine first' : one && there ? 'This mine already has a conveyor. Lay the next one behind it' : old && old.q === p.q ? 'There is a conveyor here already. Turn it with the wheel' : old ? null : this.taken(p.x, p.z, lie, one) ?? free({ x: p.x, z: p.z, hw: 0.35, hl: 0.35 });
         no ??= this.mixes({ x: p.x, z: p.z, q: p.q, load: old?.load ?? [] });
       }
@@ -200,7 +200,7 @@ export class Belts {
   /** Works out everything anew after one was laid, built, turned or taken away: what leads where, what is solid, and which mines have one. */
   settle() {
     this.squares = new Map(this.list.map(b => [keyOf(b.x, b.z), b])); for (const b of this.list) { this.level(b); b.mine = this.mineOf(b); } for (const b of this.list) { const n = this.next(b); b.rise = n ? n.y - b.y : 0; } this.dress();
-    setPlaced('belts', this.list.filter(b => b.plank + has(b, 'beam')).flatMap(b => {
+    setPlaced('belts', this.list.filter(b => b.hatch ? this.done(b) : b.plank + has(b, 'beam')).flatMap(b => {
       const [dx, dz] = DIRS[b.q], y = b.y - DECK, spot = (d, more = {}) => ({ x: b.x + dx * d, z: b.z + dz * d, r: 0.38, low: 0, top: y + DECK + 0.12, belt: b, ...more }); if (!b.up) return [spot(-0.25), spot(0.25)];
       // Its legs, and what is between them: closed up to the first pair that is high enough, after that one can walk under it, but vehicles can't.
       const out = [spot(-0.25)], rise = b.high - b.y, n = pieces(b.long * LEGGED), legs = Array.from({ length: n }, (_, i) => LEGGED * (i + 1) / n), open = legs.find(k => rise * k >= ROOM) ?? LEGGED;
@@ -216,7 +216,7 @@ export class Belts {
     for (const o of this.group.children) o.dispose?.(); this.group.clear(); const real = {}, ghost = {}, put = (list, part, m) => (list[part] ??= []).push(m), heads = [];
     for (const b of this.list) {
       const fed = this.feeders(b).map(n => n.q), done = this.done(b), to = done ? real : ghost; if (b.mine) { const p = this.mouth(b.mine); fed.push(p.q); for (const part of [['strip', 0, -0.875, 0.75], ['rail', -0.36, -0.875, 0.75], ['rail', 0.36, -0.875, 0.75]]) put(to, part[0], placed(part, [b.x, b.z], b.y, p.q)); }
-      if (!b.up || done) for (const part of partsOf(b.q, fed, !!b.up)) put(to, part[0], placed(part, [b.x, b.z], b.y + b.rise / 2, b.q, b.rise)); if (!done && !b.up) heads.push(new THREE.Matrix4().makeRotationY(b.q * quarter).setPosition(b.x, b.y + 0.3, b.z)); if (!b.up) continue;
+      if (!b.up || done) for (const part of partsOf(b.q, fed, !!b.up)) put(to, part[0], placed(part, [b.x, b.z], b.y + b.rise / 2, b.q, b.rise)); if (!done && !b.to) heads.push(new THREE.Matrix4().makeRotationY(b.q * quarter).setPosition(b.x, b.y + 0.3, b.z)); if (!b.up) continue;
       b.group.clear(); const foot = [b.x, b.z], all = climbing(foot, b.up, b.y, b.high, [1, 3].map(k => fed.includes(turned(b.q + k)))), n = done ? all.length : Math.floor((b.plank + has(b, 'beam')) / (b.needs.plank + b.needs.beam) * all.length), add = (list, mat, solid) => { if (!list.length) return; const o = new THREE.Mesh(join(list), mat); o.castShadow = o.receiveShadow = solid; b.group.add(o); };
       add(all.slice(0, n).map(p => p[0]), BELT, true); add(all.slice(0, n).map(p => p[1]), STEEL, true); add(all.slice(n).flat(), GHOST, false); if (!done) add(arrows(foot, b.up, b.y, b.high), ARROW, false);
     }
@@ -241,7 +241,7 @@ export class Belts {
   /** Places on it that can be reached from the ground, the ones within arm's length if there are any. */
   points(b, pos) { const near = this.close(b, pos); return near.length ? near : this.close(b, pos, Infinity); }
   close(b, pos, most = 2.1) { const out = [], [dx, dz] = DIRS[b.q], n = b.up ? 7 : 1; for (let i = -1; i <= n; i++) { const d = i * 0.33, y = b.y + (b.up ? Math.max(0, d) / b.climb * (b.high - b.y) : 0), p = { x: b.x + dx * d, y, z: b.z + dz * d }; if (Math.hypot(p.x - pos.x, p.z - pos.z) < most) out.push(p); } return out; }
-  reach(pos) { return this.list.filter(b => Math.abs(b.x - pos.x) < 5 && Math.abs(b.z - pos.z) < 5 && this.close(b, pos).length); }
+  reach(pos) { return this.list.filter(b => (!b.hatch || this.done(b)) && Math.abs(b.x - pos.x) < 5 && Math.abs(b.z - pos.z) < 5 && this.close(b, pos).length); }
   clearings(pos) { return this.list.filter(b => Math.hypot(b.x - pos.x, b.z - pos.z) < 40).map(b => ({ x: b.x, z: b.z, wide: 1.2 })); }
   /** Where it runs on the map: from, to. */
   line(b) { const [dx, dz] = DIRS[b.q]; return b.up ? [[b.x, b.z], b.up] : [[b.x - dx * 0.5, b.z - dz * 0.5], [b.x + dx * 0.5, b.z + dz * 0.5]]; }
@@ -255,7 +255,7 @@ export class Belts {
   run(dt) {
     let any = false;
     for (const b of this.list) {
-      if (!b.load.length || !this.done(b)) continue; const next = this.next(b), open = next && this.done(next), load = b.load.sort((p, r) => r.s - p.s), silo = b.up && this.siloOf(b);
+      if (!b.load.length || !this.done(b)) continue; const next = this.next(b), open = next && this.done(next), load = b.load.sort((p, r) => r.s - p.s), silo = b.to && this.siloOf(b);
       let end = open ? 1.9 : b.end; if (open) for (const o of next.load) if (o.s >= 0.5 || o.d === b.q) end = Math.min(end, 1 + o.s - GAP);
       for (let i = 0; i < load.length; i++) {
         const o = load[i]; let most = end; for (let j = 0; j < i; j++) if (load[j].d === o.d || load[j].s >= 0.5) most = Math.min(most, load[j].s - GAP);

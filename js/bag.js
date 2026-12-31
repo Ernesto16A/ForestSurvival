@@ -1,7 +1,7 @@
 // The backpack that the player sews at the crafting table. It is used where it lies, on the ground or on a vehicle: a tool on each side and four pockets, all in sight. What the keys do is in main.js, what it looks like on the back in player.js.
 import * as THREE from 'three';
 import { GHOST } from './fires.js';
-import { handItem, inBarrel, inCrate, isBoth, isTool, KINDS, layDown, OPEN_PACK, packPoint, PLACES } from './items.js';
+import { handItem, inBarrel, inCrate, isBoth, isTool, KINDS, layDown, magOf, OPEN_PACK, packPoint, PLACES } from './items.js';
 
 /** tools: how many tools go in, one on each side. slots: how many pockets there are for everything else. Each holds one thing. sheaf: how many arrows lie together, and wide: how many pockets they take. */
 export const PACK = { tools: 2, slots: 4, sheaf: 10, wide: 2 };
@@ -14,7 +14,7 @@ export class Bag {
   constructor(items, player) { this.items = items; this.player = player; this.views = new Map(); this.over = []; this.reset(); }
   /** on: whether the player wears one, id: its number. packs: what is in each, [{ kind, n, wear, p }], p: the place. over: what an older game had in one that has no place any more. */
   reset(saved) {
-    this.packs = {}; this.at = 0; this.over = [];
+    this.packs = {}; this.at = 0; this.over = []; this.taken = saved?.taken ?? [null, null];
     for (const [id, list] of Object.entries(saved?.packs ?? (saved?.slots?.length ? { 1: saved.slots } : {}))) {      // for a few minutes there was only the one on the back
       this.packs[id] = []; this.at = +id; const more = [], lay = ({ p, ...s }) => { const at = this.placeFor(s.kind, p); if (at === null) this.over.push(s); else this.slots.push({ ...s, p: at }); };
       for (const s of list) if (KINDS[s.kind]) { const n = Math.min(s.n, deep(s.kind)); lay({ ...s, n }); for (let i = n; i < s.n; i++) more.push({ ...s, n: 1 }); }      // a pocket used to hold four
@@ -22,7 +22,7 @@ export class Bag {
     }
     this.id = saved?.id ?? (saved?.slots?.length ? 1 : 0); this.wear(!!saved?.on, this.id);
   }
-  save() { return { on: this.on, id: this.id, packs: Object.fromEntries(Object.entries(this.packs).filter(([, l]) => l.length).map(([id, l]) => [id, l.map(s => ({ ...s }))])) }; }
+  save() { return { on: this.on, id: this.id, taken: [...this.taken], packs: Object.fromEntries(Object.entries(this.packs).filter(([, l]) => l.length).map(([id, l]) => [id, l.map(s => ({ ...s }))])) }; }
   wear(on, id = 0) { this.on = this.player.hasPack = on; this.id = on ? id : 0; this.player.showPack(on); }
   /** Looks into one that lies somewhere. */
   open(it) { if (!it.wear) it.wear = Math.max(0, this.id, ...Object.keys(this.packs).map(Number)) + 1; this.packs[it.wear] ??= []; this.at = it.wear; }
@@ -57,6 +57,26 @@ export class Bag {
     const { items } = this, s = this.slotAt(p); if (!s || !items.room(s.kind)) return false;
     do { items.give(s.kind, undefined, undefined, s.wear ?? 0); s.n--; } while (s.kind === 'arrow' && s.n && items.room('arrow')); if (!s.n) this.slots.splice(this.slots.indexOf(s), 1); return true;
   }
+  /** Looks into the one on the back. */
+  reach() { const it = { wear: this.id }; this.open(it); this.id = it.wear; }
+  /** The hand that holds the tool that came from a side of the one on the back, or null. taken: what was taken from each side with the number keys. */
+  outOf(p) { const { items } = this; return this.on && this.taken[p] ? items.order.find(h => items.held[h] === this.taken[p]) ?? null : null; }
+  /** A number key: takes the tool from side p of the one on the back into the hands, or puts it back. The one from the other side goes back first. Gives why it can't, or null. */
+  swap(p) {
+    this.reach(); const { items } = this, other = 1 - p, s = this.slotAt(p), tools = items.order.filter(h => isTool(items.held[h])), away = (h, q) => { items.order.splice(items.order.indexOf(h), 1); items.order.push(h); this.put(q); this.taken[q] = null; };
+    if (!s) { const h = this.outOf(p) ?? tools.findLast(h => h !== this.outOf(other)); if (!h) return 'No tool on that side of the backpack'; away(h, p); return null; }
+    const fits = gone => { const rest = items.order.filter(h => h !== gone); return isBoth(s.kind) ? !rest.length : rest.length < 2 && !rest.some(h => isBoth(items.held[h])); }, open = !this.slotAt(other);
+    let h = open ? this.outOf(other) : null; if (!fits(h)) h = tools.at(-1) ?? null; if (!fits(h)) return isBoth(s.kind) ? `The ${KINDS[s.kind].name} needs both hands empty` : 'Empty a hand first';
+    this.slots.splice(this.slots.indexOf(s), 1); if (h) away(h, open ? other : p); items.give(s.kind, undefined, undefined, s.wear ?? 0); this.taken[p] = s.kind; return null;
+  }
+  /** Fills the gun in the hands from the magazines in the pockets, the emptiest first. mag: which kind. Gives whether there were any. */
+  load(mag) {
+    this.reach(); const { items } = this, list = this.slots.filter(s => magOf(s.kind)?.base === mag).sort((a, b) => magOf(a.kind).n - magOf(b.kind).n); let any = false;
+    for (const s of list) { const h = items.needs(s.kind); if (!h || !KINDS[items.held[h]].gun) break; const left = items.drain(s.kind); any = true; if (left) s.kind = left; else this.slots.splice(this.slots.indexOf(s), 1); }
+    return any;
+  }
+  /** How many magazines of a kind are in the one on the back. */
+  spares(mag) { return this.on ? (this.packs[this.id] ?? []).filter(s => magOf(s.kind)?.base === mag).length : 0; }
   /** The arrows in the one on the back, or undefined, and one of them less. */
   get sheaf() { return this.on ? this.packs[this.id]?.find(s => s.kind === 'arrow') : undefined; }
   shed() { const { sheaf } = this; if (sheaf && !--sheaf.n) { const list = this.packs[this.id]; list.splice(list.indexOf(sheaf), 1); } }

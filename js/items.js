@@ -675,18 +675,19 @@ export class Items {
   }
   /** Where a new log or plank ends up when it is put down here: in line with the ones that are there, beside them, or on top. */
   pile(kind, x, z, turn, others, from = 0) {
-    const flat = !!KINDS[kind].flat, close = others.filter(o => !!KINDS[o.kind].flat === flat && Math.abs(o.y - from) < 2 && Math.hypot(o.x - x, o.z - z) < 1.5).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
+    const floor = groundAt(x, z, from), here = this.under(x, z, floor, 2.3), flat = !!KINDS[kind].flat, close = others.filter(o => !!KINDS[o.kind].flat === flat && Math.abs(o.y - from) < 2 && o.y > floor - 0.2 && here(o) && Math.hypot(o.x - x, o.z - z) < 1.5).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0];
     if (close) {
       let off = turn - close.turn; off -= Math.round(off / Math.PI) * Math.PI;
       if (Math.abs(off) < 0.7) { turn = close.turn; const s = -Math.sin(turn) * (close.x - x) + Math.cos(turn) * (close.z - z); x -= Math.sin(turn) * s; z += Math.cos(turn) * s; }
       if (flat && Math.abs(off) < 0.7) { const d = Math.cos(turn) * (x - close.x) + Math.sin(turn) * (z - close.z), k = (Math.round(d / WIDTH) * WIDTH) - d; x += Math.cos(turn) * k; z += Math.sin(turn) * k; }      // on top of it or right beside it
     }
     if (flat) return { x, z, y: this.rest(kind, x, z, turn, others, from), turn };
-    const free = (px, pz) => { const list = allNear(px, pz); return SPREAD.every(d => { const qx = px - Math.sin(turn) * d, qz = pz + Math.cos(turn) * d; return !list.some(o => !o.log && !(o.low > from + 1.5 || o.top < from) && Math.hypot(o.x - qx, o.z - qz) < o.r + 0.12); }); };
+    const free = (px, pz) => { const list = allNear(px, pz); return SPREAD.every(d => { const qx = px - Math.sin(turn) * d, qz = pz + Math.cos(turn) * d; return !list.some(o => !o.log && !(o.low > from + 1.5 || o.top < from + 0.05) && Math.hypot(o.x - qx, o.z - qz) < o.r + 0.12); }); };
     let best = null, least = Infinity;
     for (let i = 0; i <= 44; i++) {
       const d = (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 0.055, px = x + Math.cos(turn) * d, pz = z + Math.sin(turn) * d, y = this.rest(kind, px, pz, turn, others, from);
-      const cost = y + Math.abs(d) * 0.25 + (Math.abs(d) > 0.6 ? 0.4 : 0) + (y > from + 1.5 ? 2 : 0) + (free(px, pz) ? 0 : 5); if (cost < least - 1e-6) { least = cost; best = { x: px, z: pz, y, turn }; }
+      const cost = y + Math.abs(d) * 0.25 + (Math.abs(d) > 0.6 ? 0.4 : 0) + (y > from + 1.5 ? 2 : 0) + (free(px, pz) ? 0 : 5) + (Math.abs(groundAt(px, pz, from) - floor) > 0.3 ? 5 : 0);      // it does not slide over the edge of a floor
+      if (cost < least - 1e-6) { least = cost; best = { x: px, z: pz, y, turn }; }
     }
     return best;
   }
@@ -805,7 +806,8 @@ export class Items {
   spot(x, z, turn, from = 0) {
     const kind = this.next, heavy = long(kind), it = { kind, x, z, y: Math.max(-0.05, groundAt(x, z, from)), turn, ...(heavy && this.pile(kind, x, z, turn, this.long, from)) }; if (broad(kind)) it.y = this.level(it, from);
     if ((KINDS[kind].flat || broad(kind)) && it.y > Math.max(0, groundAt(it.x, it.z, from)) + 1.3) return { it, problem: 'The stack is too high' }; const full = fullPile([it], this.near); if (full) return { it, problem: full }; const high = this.towers([it], this.near, from); if (high) return { it, problem: high, tower: true };
-    const wide = broad(kind) && footOf(kind)[1] > 0.6, hit = (heavy ? SPREAD : wide ? [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].map(d => -d * footOf(kind)[1]) : [0]).some(d => { const px = it.x - Math.sin(it.turn) * d * (wide ? -1 : 1), pz = it.z + Math.cos(it.turn) * d; return allNear(px, pz).some(o => !(heavy && o.log) && !(broad(kind) && (o.log || o.pile)) && !(isSnap(kind) && o.goods) && !(o.low > it.y + 1.5 || o.top < it.y) && Math.hypot(o.x - px, o.z - pz) < o.r + (KINDS[kind].heavy ? 0.12 : heavy ? 0.17 : broad(kind) ? footOf(kind)[0] * 0.8 : 0.06)); });
+    const wide = broad(kind) && footOf(kind)[1] > 0.6, touching = o => { const dx = o.x - it.x, dz = o.z - it.z, s = Math.sin(it.turn), c = Math.cos(it.turn), [a, b] = footOf(kind); return Math.hypot(Math.max(0, Math.abs(dx * c - dz * s) - a * 0.8), Math.max(0, Math.abs(dx * s + dz * c) - b + 0.1)) < o.r - 0.01; };      // so that its end can be right at a wall
+    const hit = (heavy ? SPREAD : wide ? [-0.9, -0.6, -0.3, 0, 0.3, 0.6, 0.9].map(d => -d * footOf(kind)[1]) : [0]).some(d => { const px = it.x - Math.sin(it.turn) * d * (wide ? -1 : 1), pz = it.z + Math.cos(it.turn) * d; return allNear(px, pz).some(o => !(heavy && o.log) && !(broad(kind) && (o.log || o.pile)) && !(isSnap(kind) && o.goods) && !(o.low > it.y + 1.5 || o.top < it.y + 0.05) && (!(wide && isSnap(kind)) || touching(o)) && Math.hypot(o.x - px, o.z - pz) < o.r + (KINDS[kind].heavy ? 0.12 : heavy ? 0.17 : broad(kind) ? footOf(kind)[0] * 0.8 : 0.06)); });
     return { it, problem: hit ? 'Something is in the way' : this.refuse?.(it) ?? null };      // refuse: set from outside, why a place is kept free
   }
 
@@ -815,7 +817,7 @@ export class Items {
   load(camera, pos) {
     const close = this.near.filter(o => (broad(o.kind) || long(o.kind)) && Math.hypot(o.x - pos.x, o.z - pos.z) < 4 && Math.abs(o.y - pos.y) < 2), all = close.filter(isPallet), on = all.length ? struck(camera, close.filter(o => isPallet(o) || isRowed(o.kind))) : null; if (!on) return null;
     const p = isPallet(on.it) ? on.it : all.filter(p => above(p, on.it)).sort((a, b) => b.y - a.y)[0]; if (!p || Math.hypot(on.x - pos.x, on.z - pos.z) > 2.9) return null;
-    const { it, problem } = stacked(this.next, p, close, on), way = long(it.kind) ? 1 : -1, hit = (way > 0 ? SPREAD : [-0.4, 0, 0.4]).some(d => { const x = it.x - Math.sin(it.turn) * d * way, z = it.z + Math.cos(it.turn) * d; return allNear(x, z).some(o => !o.log && !o.pile && !o.goods && !(o.low > it.y + 1 || o.top < it.y) && Math.hypot(o.x - x, o.z - z) < o.r + 0.1); });
+    const { it, problem } = stacked(this.next, p, close, on), way = long(it.kind) ? 1 : -1, hit = (way > 0 ? SPREAD : [-0.4, 0, 0.4]).some(d => { const x = it.x - Math.sin(it.turn) * d * way, z = it.z + Math.cos(it.turn) * d; return allNear(x, z).some(o => !o.log && !o.pile && !o.goods && !(o.low > it.y + 1 || o.top < it.y + 0.05) && Math.hypot(o.x - x, o.z - z) < o.r + 0.1); });
     return { it, problem: problem ?? (hit ? 'Something is in the way' : null) };
   }
   /** Where a barrel goes when another one is looked at: on top of it, or when that one is on a pallet the closest free place there. */
@@ -834,7 +836,7 @@ export class Items {
       // The closest place where it lies flat. A pallet goes on the crates that are looked at, not beside them.
       const held = o => { const y = this.level({ kind, x: o.x, z: o.z, turn: quarter }, from), on = y > Math.max(0, groundAt(o.x, o.z, from)) + 0.02; return on ? (borne({ kind, x: o.x, z: o.z, y, turn: quarter }, this.near) < 0.6 ? 1.2 : 0) : null; };
       if (piled) { cell = { x: mid(p.x), z: mid(p.z), hw: 0.5, hl: 0.5 }; at = placesIn(kind, { x: cell.x, z: cell.z, turn: quarter }).map(o => ({ o, off: Math.hypot(o.x - x, o.z - z) + (held(o) ?? 0) })).reduce((a, b) => b.off < a.off ? b : a).o; }
-      else { cell = berths(p.x, p.z, quarter).map(o => { const h = held(o); return { ...o, off: o.off + (on ? h ?? 3 : h === null ? 0 : 1 + h) }; }).reduce((a, b) => b.off < a.off - 1e-6 ? b : a); at = { x: cell.x, z: cell.z, turn: quarter }; }
+      else { cell = berths(p.x, p.z, quarter).map(o => { const h = held(o), no = this.spot(o.x, o.z, quarter, from).problem === 'Something is in the way' ? 1 : 0; return { ...o, off: o.off + no + (on ? h ?? 3 : h === null ? 0 : 1 + h) }; }).reduce((a, b) => b.off < a.off - 1e-6 ? b : a); at = { x: cell.x, z: cell.z, turn: quarter }; }
     }
     const spot = this.spot(at.x, at.z, at.turn, from), { it } = spot; if (cell) spot.cell = cell;
     if ((!spot.problem || spot.tower) && this.near.some(o => isSnap(o.kind) && Math.abs(o.y + highOf(o.kind) - it.y) < 0.04 && covers(it, o)) && borne(it, this.near) < 0.6) spot.problem = piled || this.near.some(o => o.kind === 'plank' && covers(it, o)) ? 'It would tip over here' : 'A pallet needs three crates side by side under it';

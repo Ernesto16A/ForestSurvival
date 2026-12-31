@@ -17,7 +17,7 @@ export const until = (minutes, hour) => `${(minutes % DAY + DAY) % DAY >= hour ?
 export const lacks = (kit, s) => [thirsty(kit, s) && `It is thirsty. Without water it dies ${until(kit.minutes, DRIES)}`, starving(kit, s) && `It is hungry. Without a carrot it dies ${until(kit.minutes, EATS)}`].filter(Boolean).join('. ');
 /** Every frame, first of all. One whose time is up still gets what it can reach, for when the clock has jumped. The others die: kit.mourn is called with a list of { s, of }. */
 export function care(kit, minutes) {
-  kit.minutes = minutes; const loaded = kit.loaded; kit.loaded = false; const gone = [], free = s => p => !kit.pens?.crosses(s, p);
+  kit.minutes = minutes; const loaded = kit.loaded; kit.loaded = false; const gone = [], free = s => p => !kit.pens?.crosses(s, p) || !!kit.housed?.(s, p);
   for (const s of kit.list) {
     if (s.drank === null || s.drank > minutes) s.drank = minutes; if (s.fed !== null && s.fed > minutes || s.fed === null && kit.starves) s.fed = minutes;      // new here, or the clock was turned back
     if (kit.daily(s)) s.hungry = s.fed === null || days(minutes, EATS) > days(s.fed, EATS);

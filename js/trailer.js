@@ -1,7 +1,7 @@
 // The trailer: a wooden flatbed towed by the truck. Its position is the middle of its axle and its nose points along +Z. It is
 // built piece by piece from parts, see trailers.js.
 import * as THREE from 'three';
-import { groundAt, obstaclesNear, solids } from './world.js';
+import { allNear, groundAt, obstaclesNear, solids } from './world.js';
 import { bench, C, LAYERS, STAKE, TYRE, weld } from './truck.js';
 import { buildClaw, buildLoader } from './tractor.js';
 import { BOOM, buildBoom, SPRAYER } from './sprayer.js';
@@ -257,7 +257,7 @@ export class Trailer extends Vehicle {
   /** Circles that others run into while it stands still. */
   circles() {
     if (this.model.shelves) return [-1.2, -0.6, 0, 0.6, 1.2].map(s => ({ ...this.point(s, POSTS), r: 0.18, top: this.pos.y + 3.7, truck: this })).concat(this.stack.flatMap((s, i) => s ? [-1.5, -0.5, 0.5, 1.5].map(x => ({ ...this.point(x, 0), r: 0.5, low: this.pos.y + SHELVES[i], top: this.pos.y + SHELVES[i] + LIFTED.high, truck: this })) : []));
-    const { hull, bed } = this, { r, bars } = this.model; return hull.flatMap(l => (this.model.sides ?? [0]).map(s => [s, l])).map(at => ({ ...this.point(...at), r, top: this.bears ? 1.6 : bed?.rim ?? this.model.rim ?? 0.9, truck: this })).concat(bars.map(l => ({ ...this.point(0, l), r: 0.13, top: 0.63, truck: this }))); }
+    const { hull, bed } = this, { r, bars } = this.model; return this.lifted(hull.flatMap(l => (this.model.sides ?? [0]).map(s => [s, l])).map(at => ({ ...this.point(...at), r, top: this.bears ? 1.6 : bed?.rim ?? this.model.rim ?? 0.9, truck: this })).concat(bars.map(l => ({ ...this.point(0, l), r: 0.13, top: 0.63, truck: this })))); }
   /** The hitch of a truck or trailer that this kind goes on, see MODELS in truck.js, or undefined. */
   hook(truck) { return truck.model.hitches?.[this.model.like ?? this.kind]; }
   /** Whether a truck, or a trailer, has the hitch on that this kind needs. */
@@ -299,11 +299,11 @@ export class Trailer extends Vehicle {
   }
   /** Gives whether there was anything. */
   collide() {
-    let any = false; const { hull } = this, { r } = this.model, t = this.truck, spots = hull.map(l => this.point(0, l));
-    for (const along of hull) for (const o of obstaclesNear(...Object.values(this.point(0, along)))) {
+    let any = false; const path = this.onto || this.model.fixed && !this.front ? null : this.path(), around = this.raisedUp ? allNear : obstaclesNear, { hull } = this, { r } = this.model, t = this.truck, spots = hull.map(l => this.point(0, l));
+    for (const along of hull) for (const o of around(...Object.values(this.point(0, along)))) {
       if (o.truck && (o.truck === this || o.truck === t || o.truck.truck === t || o.truck.model.long || apart(this, o.truck))) continue;
       const c = this.point(0, along), dx = c.x - o.x, dz = c.z - o.z, d = Math.hypot(dx, dz) || 0.001;
-      if (d < o.r + r) { any = true; this.bump(dx / d, dz / d, o.r + r - d, along); }
+      if (d < o.r + r && !(path && this.clears(o, path))) { any = true; this.bump(dx / d, dz / d, o.r + r - d, along); }
     }
     for (const o of semisNear(spots)) { const hit = o.truck !== t && !apart(this, o) && contact(this, o); if (hit) { any = true; this.bump(hit.nx, hit.nz, hit.deep, (hit.x - this.pos.x) * this.sin + (hit.z - this.pos.z) * this.cos); } }      // a dolly goes under their front
     return any;

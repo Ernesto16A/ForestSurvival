@@ -40,7 +40,7 @@ lambert.fragmentShader = `uniform vec4 uLamps[${MOST + 1}]; uniform vec4 uTorch;
     reflectedLight.directDiffuse += vec3(.93, .97, 1.) * uTorch.w * edge * edge / (1. + .004 * far * far) * (smoothstep(.8, .93, way.z) + .5 * smoothstep(.95, .995, way.z)) * (.3 + .7 * max(0., dot(way, normal))) * diffuseColor.rgb;
   }`);
 
-const v = new THREE.Vector3(), place = o => v.set(AT[0], AT[1], AT[2]).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.turn).add(o.group.position);
+const v = new THREE.Vector3(), place = o => v.set(...(o.plan.at ?? AT)).applyAxisAngle(THREE.Object3D.DEFAULT_UP, o.turn).add(o.group.position);
 /** Every light pole of the power net. */
 export class Lamps {
   /** beam: the flashlight, { at: where it is, or null for in front of the camera }, or null when it is off. */
@@ -48,7 +48,7 @@ export class Lamps {
   get dark() { return this.hour >= FROM || this.hour < TO; }
   /** Why one gives no light, or null. */
   lacks(o) { return !this.power.gensOf(o).length ? 'it needs a cable from a generator' : o.lit ? null : this.power.lacks(o); }
-  text(o) { const no = this.lacks(o); return `Light pole: ${o.off ? 'switched off' : no ? `no power, ${no}` : this.dark ? 'it is on' : 'it lights up in the evening'}`; }
+  text(o) { const no = this.lacks(o); return `${o.plan.serves ? 'Light' : 'Light pole'}: ${o.off ? 'switched off' : no ? `no power, ${no}` : this.dark ? 'it is on' : 'it lights up in the evening'}`; }
   /** Switches one off or on. */
   flip(o) { o.off = !o.off; this.power.nets = null; }
   /** Whether it can be on now. lit: what it needs for this night was taken already. */
@@ -61,7 +61,7 @@ export class Lamps {
   show(camera) {
     const { beam } = this; torch[3] = 0;
     if (beam) { const h = this.hour, day = Math.min(1, Math.max(0, Math.min(h - 5.5, 19.5 - h) / 1.5)); if (beam.at) { camera.updateMatrixWorld(); v.copy(beam.at).applyMatrix4(camera.matrixWorldInverse); } else v.set(0.22, -0.2, -0.3); v.toArray(torch); torch[3] = 1.7 - 1.2 * day; }
-    let n = 0; for (const o of this.list) { const w = o.bright * o.share; if (!w || n === MOST || !this.power.list.includes(o)) continue; if (!n) camera.updateMatrixWorld(); n++; place(o).applyMatrix4(camera.matrixWorldInverse).toArray(lit, n * 4); lit[n * 4 + 3] = w * 1.5; }
+    let n = 0; for (const o of this.list) { const w = o.bright * o.share; if (!w || n === MOST || !this.power.list.includes(o)) continue; if (!n) camera.updateMatrixWorld(); n++; place(o).applyMatrix4(camera.matrixWorldInverse).toArray(lit, n * 4); lit[n * 4 + 3] = w * (o.plan.strong ?? 1.5); }
     if (n) v.set(0, 1, 0).transformDirection(camera.matrixWorldInverse).toArray(lit, 0); lit[3] = n;
   }
 }

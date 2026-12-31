@@ -5,6 +5,8 @@ import { CROPS } from './fields.js';
 import { fit as toGrid } from './grid.js';
 import { LITRES } from './items.js';
 import { drawPump } from './oil.js';
+import { drawStation } from './station.js';
+import { drawSilo } from './silos.js';
 import { massOf } from './bulk.js';
 import { starving, thirsty } from './care.js';
 
@@ -22,6 +24,7 @@ const ICONS = Object.fromEntries(Object.entries({
   market: 'M4 4h16l2 6.500H2zM4 12h2.200v8.500H4zM17.800 12H20v8.500h-2.200zM7.500 14h9v3.500h-9z',
   mine: 'M3 10C7 3 17 3 21 10C18 8 15.500 7.400 13.500 7.200V21h-3V7.200C8.500 7.400 6 8 3 10z',
   furnace: 'M5 21V9.500L8.500 3h7L19 9.500V21zM12 11c-4 3.500-3.500 7.500 0 7.500s4-4 0-7.500z',
+  pumps: 'M4 3h9v8h1.500a2 2 0 0 1 2 2v4.500a1 1 0 0 0 2 0V9l-2.500-2.500 1.200-1.200L20.500 8.600V17.500a3 3 0 0 1-6 0V13H13v8H4zM6 5v4.500h5V5z',
   power: 'M13.500 2L5 13.500h5.500L9 22l9.500-12.500H13L15.500 2z',
   bunker: 'M3 8h3v9h12V8h3v12H3zM8 15l4-6 4 6z',
   silo: 'M4 3h16v9l-5 4v2H9v-2l-5-4zM5 17h2v4H5zM17 17h2v4h-2z',
@@ -223,15 +226,18 @@ export class GameMap {
   marks() {
     if (performance.now() - this.marksAt < 400 && this.marksAt >= 0) return this.found;
     this.marksAt = performance.now();
-    const { markets, halls, factories, houses, mines, furnaces, sawmills, wells, troughs, fires, shelters, tables, trucks, trailers, carts, horses, foals, sheep, chickens, pigs, mineNames, silos, bunkers, power, tower, wolves } = this.lists, out = [];
+    const { markets, halls, factories, houses, mines, furnaces, sawmills, wells, troughs, fires, shelters, tables, trucks, trailers, carts, horses, foals, sheep, chickens, pigs, mineNames, silos, bunkers, power, tower, wolves, warehouses, garages, barns } = this.lists, out = [];
     const add = (kit, icon, name, color = BUILT, far = false) => { for (const it of kit.list) out.push({ it, x: it.x, z: it.z, icon, color, far, name: typeof name === 'string' ? name : name(it), ready: kit.done?.(it) ?? true }); };
     add(tower, 'tower', t => tower.done(t) ? 'Monument' : `Monument, stage ${t.stage + 1} of 3`, RED, true); add(markets, 'market', 'Market', BUILT, true); for (const h of halls.list) out.push({ it: h, x: h.x, z: h.z, icon: 'factory', color: BUILT, far: !h.plan.unit, name: h.plan.name, ready: halls.done(h) }); add(factories, 'factory', 'Factory', BUILT, true);
-    for (const h of homes(houses.list)) out.push({ ...h, icon: 'house', color: HOME, far: true, name: h.tiles.map(p => houses.homeAt(p.x, p.z)).filter(o => o?.hires).sort((a, b) => b.hires - a.hires)[0]?.name ?? 'House', ready: true });
+    for (const w of warehouses.list) out.push({ it: w, x: w.x, z: w.z, icon: 'factory', color: BUILT, far: true, name: 'Warehouse', ready: warehouses.ready(w) });
+    for (const g of garages.list) out.push({ it: g, x: g.x, z: g.z, icon: 'factory', color: BUILT, far: true, name: garages.nameOf(g), ready: garages.ready(g) });
+    for (const b of barns.list) out.push({ it: b, x: b.x, z: b.z, icon: b.kind === 'coop' ? 'chicken' : 'sheep', color: BUILT, far: true, name: barns.nameOf(b), ready: barns.ready(b) });
+    for (const h of homes(warehouses.list.length + garages.list.length + barns.list.length ? houses.list.filter(p => !barns.list.some(b => barns.over(b, p, 0.1)) && !warehouses.over(p) && !garages.list.some(g => garages.over(g, p, 0.1))) : houses.list)) out.push({ ...h, icon: 'house', color: HOME, far: true, name: h.tiles.map(p => houses.homeAt(p.x, p.z)).filter(o => o?.hires).sort((a, b) => b.hires - a.hires)[0]?.name ?? 'House', ready: true });
     add(mines, 'mine', m => mineNames[m.kind].name); add(bunkers, 'bunker', b => b.n ? `${b.pile ? 'Heap' : 'Bunker'}, ${b.n} ${massOf(b.kind)}` : 'Bunker'); add(silos, 'silo', s => s.n ? `Silo, ${s.n} ${massOf(s.kind)}` : 'Silo');
     for (const [kit, icon] of [[trucks, 'truck'], [trailers, 'trailer'], [carts, 'cart']]) add(kit, icon, c => kit.nameOf(c).replace(/^./, s => s.toUpperCase()), WHEELS, icon !== 'trailer');
     const dry = (kit, name) => s => { const n = typeof name === 'string' ? name : name(s); return thirsty(kit, s) ? `${n.split(',')[0]}, thirsty` : starving(kit, s) ? `${n}, hungry` : n; };
     add({ list: wolves.friends }, 'wolf', s => s.comes ? 'Your wolf' : 'Your wolf, on guard', WHEELS, true); add(horses, 'horse', dry(horses, 'Horse'), WHEELS, true); add(foals, 'horse', dry(foals, 'Foal'), WHEELS); add(sheep, 'sheep', dry(sheep, s => sheep.young(s) ? 'Lamb' : sheep.ready(s) ? 'Sheep, wool ready' : s.hungry ? 'Sheep, hungry' : 'Sheep'), WHEELS); add(chickens, 'chicken', dry(chickens, c => chickens.young(c) ? 'Chick' : c.hungry ? 'Chicken, hungry' : 'Chicken'), WHEELS); add(pigs, 'pig', dry(pigs, p => pigs.young(p) ? 'Piglet' : pigs.grownUp(p) ? 'Pig, full size' : p.hungry ? 'Pig, hungry' : 'Pig'), WHEELS);
-    add(furnaces, 'furnace', 'Furnace'); add({ list: power.list.filter(o => o.plan.burns), done: o => power.done(o) }, 'power', o => power.done(o) ? `${o.plan.name}, ${o.fuel} ${o.plan.liquid ? 'L' : o.plan.burns}` : o.plan.name); add({ list: power.list.filter(o => o.plan.pumps), done: o => power.done(o) }, 'factory', o => power.done(o) ? `Oil pump, ${o.oil * LITRES} L` : 'Oil pump'); add(sawmills, 'saw', 'Sawmill'); add(wells, 'well', 'Well'); add(troughs, 'trough', t => troughs.done(t) ? troughs.text(t) : t.plan.name); add(shelters, 'shelter', 'Shelter'); add(fires, 'fire', 'Campfire'); add(tables, 'table', 'Crafting table');
+    add(furnaces, 'furnace', 'Furnace'); add({ list: power.list.filter(o => o.plan.burns), done: o => power.done(o) }, 'power', o => power.done(o) ? `${o.plan.name}, ${o.fuel} ${o.plan.liquid ? 'L' : o.plan.burns}` : o.plan.name); add({ list: power.list.filter(o => o.plan.pumps), done: o => power.done(o) }, 'factory', o => power.done(o) ? `Oil pump, ${o.oil * LITRES} L` : 'Oil pump'); add({ list: power.list.filter(o => o.plan.serves), done: o => power.done(o) }, 'pumps', o => power.done(o) ? `Gas station, ${Math.round(o.fuel).toLocaleString('en-US')} L` : 'Gas station', undefined, true); add(sawmills, 'saw', 'Sawmill'); add(wells, 'well', 'Well'); add(troughs, 'trough', t => troughs.done(t) ? troughs.text(t) : t.plan.name); add(shelters, 'shelter', 'Shelter'); add(fires, 'fire', 'Campfire'); add(tables, 'table', 'Crafting table');
     return this.found = out;
   }
   /** What has a real size on the ground, in metres. */
@@ -245,11 +251,12 @@ export class GameMap {
     for (const m of markets.list) if (close(m, 20)) { const y = markets.yard(m); box(g, y.x, y.z, y.turn, -YARD.wide / 2, -YARD.deep / 2, YARD.wide, YARD.deep, '#cdb98a'); box(g, m.x, m.z, m.turn, -2, -1, 4, 2, RED); }
     for (const h of halls.list) if (h.plan.unit && close(h, 5)) { for (const x of [-3, 1]) box(g, h.x, h.z, h.turn, x, h.plan.pad.z - h.plan.pad.hl, 2, h.plan.pad.hl * 2, '#cdb98a'); box(g, h.x, h.z, h.turn, -0.9, -0.9, 1.8, 1.8, '#97402c'); if (h.crude !== undefined) box(g, h.x, h.z, h.turn, -0.7, -2.7, 1.5, 1.5, '#2c7486'); if (h.goods) { for (const [x, z, color] of [[-1.5, 1.4, '#e2a72e'], [-0.44, 1.4, '#3a3742'], [0.64, 1.4, '#f0e04a']]) box(g, h.x, h.z, h.turn, x, z, 1, 1, color); } }
     for (const o of power.list) if (o.plan.pumps && close(o, 6)) { g.save(); g.translate(o.x, o.z); g.rotate(-o.turn); drawPump(g); g.restore(); }
+    for (const o of power.list) if (o.plan.serves && close(o, 10)) { g.save(); g.translate(o.x, o.z); g.rotate(-o.turn); drawStation(g); g.restore(); }
     for (const o of power.list) if (o.plan.burns && close(o, 2)) box(g, o.x, o.z, o.turn, -0.9, -0.55, 1.8, 1.1, o.plan.liquid ? '#c98f2c' : '#2c7486');
     g.lineWidth = 0.22; for (const { a, b, kind } of power.wires) if (close(a, 10)) { g.strokeStyle = kind === 'cable' ? '#2f3036' : '#c46a3c'; g.beginPath(); g.moveTo(a.x, a.z); g.lineTo(b.x, b.z); g.stroke(); }
     g.fillStyle = '#5b3f2a'; for (const o of power.list) if (!o.plan.base && close(o, 1)) { g.beginPath(); g.arc(o.x, o.z, 0.35, 0, 7); g.fill(); }
     for (const m of mines.list) if (close(m, 3)) this.mine(g, m, mines.done(m));
-    g.lineWidth = 0.9; g.strokeStyle = '#4d5a66'; for (const b of belts.list) if (close(b, b.long)) { g.beginPath(); for (const [px, pz] of belts.line(b)) g.lineTo(px, pz); g.stroke(); } for (const b of bunkers.list) if (b.pile && close(b, 4)) { const w = bunkers.wide(b) * 0.8; box(g, b.x, b.z, b.turn, -w, -w, w * 2, w * 2, '#8a7f70'); } else if (close(b, 4)) box(g, b.x, b.z, b.turn, -1.95, -1.95, 3.9, 3.9, '#a39c8a'); for (const s of silos.list) if (close(s, 4)) box(g, s.x, s.z, s.turn, -1.9, -1.9, 3.8, 3.8, '#1c6a82');
+    g.lineWidth = 0.9; g.strokeStyle = '#4d5a66'; for (const b of belts.list) if (close(b, b.long)) { g.beginPath(); for (const [px, pz] of belts.line(b)) g.lineTo(px, pz); g.stroke(); } for (const b of bunkers.list) if (b.pile && close(b, 4)) { const w = bunkers.wide(b) * 0.8; box(g, b.x, b.z, b.turn, -w, -w, w * 2, w * 2, '#8a7f70'); } else if (close(b, 4)) box(g, b.x, b.z, b.turn, -1.95, -1.95, 3.9, 3.9, '#a39c8a'); for (const s of silos.list) if (s.long) { if (close(s, 8)) { g.save(); g.translate(s.x, s.z); g.rotate(-s.turn); drawSilo(g); g.restore(); } } else if (close(s, 4)) box(g, s.x, s.z, s.turn, -1.9, -1.9, 3.8, 3.8, '#1c6a82');
     for (const kit of [trucks, trailers]) for (const t of kit.list) if (close(t, 8)) { const { mid = 0, hw = 1, hl = 1.6 } = t.model; box(g, t.x, t.z, t.turn, -hw, mid - hl, 2 * hw, 2 * hl, WHEELS); }
     for (const c of carts.list) if (close(c, 3)) box(g, c.x, c.z, c.turn, -0.6, -0.8, 1.2, 1.6, WHEELS);
   }

@@ -67,6 +67,8 @@ export class Fires {
     return f;
   }
   sticks(f) { return Math.ceil(f.fuel / HOUR - 1e-6); }
+  /** Whether it is more than a blueprint. */
+  laid(f) { return f.stones >= NEEDS.stone; }
   ready(f) { return !f.lit && f.stones >= NEEDS.stone && this.sticks(f) >= NEEDS.stick; }
   /** Shows the stones and sticks that are in it, and ghosts of the ones it still needs. */
   dress(f) {
@@ -94,6 +96,8 @@ export class Fires {
 
   /** The closest fire around a place that burns, or that still burned ago minutes earlier. */
   glows(x, z, far, ago = 0) { let best = null; for (const f of this.list) { const off = Math.hypot(f.x - x, f.z - z); if (off < far && (f.lit || this.clock - f.ended < ago)) { far = off; best = f; } } return best; }
+  /** The rain of a storm puts out what isn't under a roof. The sticks stay. Gives how many. */
+  drown(roofed) { let n = 0; for (const f of this.list) if (f.lit && !roofed(f.x, f.z)) { f.lit = false; f.ended = this.clock; n++; } return n; }
   light(f) { f.lit = true; this.home = { x: f.x, z: f.z }; }
 
   /** passed: game minutes since the last call. */

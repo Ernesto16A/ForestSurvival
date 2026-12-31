@@ -9,7 +9,7 @@ import { handItem } from './items.js';
 /** What a bunker is made of, how much fits in it, and how many pieces a second slide in. */
 export const BUNKER = { stone: 24 }, HOLDS = 1500; const SOLID = HOLDS / 5, RATE = 75, HIGH = 1.25;
 export const GATHER = 20; const AROUND = 1.3;      // GATHER: from how many loose pieces of one kind on the ground become a heap, when they all lie within AROUND of its middle
-const PILE = { r: 2.4, high: 1.6, behind: 2 };      // a full pile: how far it reaches, how high it is, and how far behind the tub its middle lies
+const PILE = { r: 2.4, high: 1.6, behind: 2 }, LANDS = 0.9;      // a full pile: how far it reaches, how high it is, and how far behind the tub its middle lies
 const paint = color => new THREE.MeshLambertMaterial({ color, flatShading: true }), LIGHT = paint('#b9b2a0'), SHADE = paint('#a39c8a'), FLOOR = paint('#8f897b');
 const box = (w, h, l, x, y, z) => { const g = new THREE.BoxGeometry(w, h, l); g.translate(x, y, z); return g; };
 /** Twenty-four blocks in two rows: along the back and along both sides. */
@@ -63,9 +63,9 @@ export class Bunkers {
   }
   reach(pos) { return this.list.filter(b => { if (b.pile) return Math.hypot(b.x - pos.x, b.z - pos.z) < this.wide(b) + 1.5; const p = own(b, pos); return Math.hypot(Math.max(0, Math.abs(p.x) - 1.9), Math.max(0, Math.abs(p.z) - 1.9)) < 1.6; }); }
   /** Whether a kind of thing can go in. */
-  fits(b, kind) { return this.done(b) && isBulk(kind) && b.n < HOLDS && (!b.n || b.kind === kind); }
+  fits(b, kind) { return b.pit ? b.kits.fits(b.s, kind) : this.done(b) && isBulk(kind) && b.n < HOLDS && (!b.n || b.kind === kind); }
   take(b) { if (!b.n) return null; b.n--; if (b.pile && !b.n && !b.from) this.remove(b); else this.changed(b); return b.kind; }
-  put(b, it) { const kind = it.kind ?? it; b.kind = kind; b.n++; this.changed(b); }
+  put(b, it) { const kind = it.kind ?? it; if (b.pit) return b.kits.put(b.s, kind); b.kind = kind; b.n++; this.changed(b); }
   /** Where the held thing would go in when the player looks into one, as in tops.js, or null. */
   spot(kind, camera, pos, turn) {
     if (!isBulk(kind)) return null; const eye = camera.position, look = camera.getWorldDirection(new THREE.Vector3());
@@ -76,17 +76,21 @@ export class Bunkers {
     return null;
   }
   /** Why nothing, or only another kind of thing, goes in. */
-  refusal(b) { const what = b.pile ? 'heap' : 'bunker'; return b.n >= HOLDS ? `The ${what} is full` : `This ${what} is ${b.pile ? '' : 'for '}${massOf(b.kind)}`; }
+  refusal(b) { if (b.pit) return b.kits.refusal(b.s); const what = b.pile ? 'heap' : 'bunker'; return b.n >= HOLDS ? `The ${what} is full` : `This ${what} is ${b.pile ? '' : 'for '}${massOf(b.kind)}`; }
   changed(b) { this.show(b); if (b.n === SOLID || b.n === SOLID + 1 || b.n % 30 === 0) this.settle(); }
   /** The bunker that the back of a tipper stands right for, or null. */
   behind(v) {
     if (!v.model.tub || !v.done) return null; const p = v.point(0, v.model.tub.z);
     return this.list.find(b => { if (b.pile) return false; const at = own(b, p); return this.done(b) && Math.abs(at.x) < 1 && at.z > -0.6 && at.z < 3 && Math.cos(v.heading - b.turn) > 0.7; }) ?? null;
   }
+  /** The grate of a silo that the tub of a tipper is above, or null. silos: set from outside. */
+  above(v) { return v.model.tub && v.done ? this.silos?.pitAt(v.point(0, v.model.tub.z - LANDS), 0.1) ?? null : null; }
   /** Where the load of a tipper lands. */
   drop(v) { return v.point(0, v.model.tub.z - PILE.behind); }
   /** The pile that a tipper would tip onto, a new one, or why it can't. keep(cells): why a place has to stay free, set from outside. */
-  onGround(v, kind) { return this.heapAt(this.drop(v), v.heading, kind, 'behind it', 'Drive a bit further'); }
+  onGround(v, kind) { return v.raisedUp ? 'Drive down to the ground to tip this' : this.heapAt(this.drop(v), v.heading, kind, 'behind it', 'Drive a bit further'); }
+  /** Whether something that takes a load is still there. */
+  stands(b) { return b.pit ? this.silos.pits().includes(b) : this.list.includes(b); }
   /** The same for any place. side: where that is, in words, away: what to do when it is full. */
   heapAt(at, turn, kind, side, away) {
     const far = b => Math.hypot(b.x - at.x, b.z - at.z), near = this.list.filter(b => b.pile && b.n && far(b) < this.wide(b) + 1.2).sort((a, b) => far(a) - far(b))[0];
@@ -113,19 +117,20 @@ export class Bunkers {
   /** Starts tipping. It goes on until `tipping` of the vehicle is set to null. kit: the vehicles it is one of. Gives why it can't, or null. */
   tip(kit, v) {
     const kind = v.load[0]?.kind, name = kit.nameOf(v); if (!kind) return `The ${name} is empty`; if (v.trailer) return `Unhitch the ${v.trailer.model.name} first`;
-    const b = this.behind(v) ?? this.onGround(v, kind); if (typeof b === 'string') return b;
+    const grate = this.above(v); if (!grate && (this.silos?.pitAt(this.drop(v), 0.9) || this.silos?.pitAt(v.point(0, v.model.tub.z), 0.3))) return `Get the back of the ${name} right above the grate of the silo`;
+    const b = grate ?? this.behind(v) ?? this.onGround(v, kind); if (typeof b === 'string') return b;
     if (!this.fits(b, kind)) return this.refusal(b); v.tipping = b; b.from = [kit, v]; b.due = 0; if (b.pile) this.settle(); return null;
   }
   update(dt, pos, far) {
-    for (const b of [...this.list]) {
+    for (const b of [...this.list, ...(this.silos?.pits() ?? [])]) {
       b.group.visible = Math.hypot(b.x - pos.x, b.z - pos.z) < far; if (b.fall) b.fall.visible = false; if (!b.from) continue;
-      const [kit, v] = b.from, gone = !kit.list.includes(v) || v.tipping !== b || (b.pile ? Math.hypot(this.drop(v).x - b.x, this.drop(v).z - b.z) > 2 : this.behind(v) !== b) || Math.abs(v.speed) > 0.4, kind = v.load[0]?.kind, stop = gone ? 'gone' : !kind ? 'empty' : !this.fits(b, kind) ? 'full' : null;
+      const [kit, v] = b.from, gone = !kit.list.includes(v) || v.tipping !== b || (b.pit ? this.above(v) !== b : b.pile ? Math.hypot(this.drop(v).x - b.x, this.drop(v).z - b.z) > 2 : this.behind(v) !== b) || Math.abs(v.speed) > 0.4, kind = v.load[0]?.kind, stop = gone ? 'gone' : !kind ? 'empty' : !this.fits(b, kind) ? 'full' : null;
       if (stop) { v.tipping = null; b.from = null; if (b.pile && !b.n) this.remove(b); else this.settle(); this.onStop?.(b, stop, kit, v); continue; }
       if (v.tilt < 0.4) continue; b.due += dt * RATE; let any = false;
-      while (b.due >= 1 && v.load.length && this.fits(b, kind)) { b.due--; v.load.pop(); b.kind = kind; b.n++; any = true; } if (!any) continue; kit.heap(v); this.show(b);
+      while (b.due >= 1 && v.load.length && this.fits(b, kind)) { b.due--; v.load.pop(); if (b.pit) b.kits.put(b.s, kind); else { b.kind = kind; b.n++; } any = true; } if (!any) continue; kit.heap(v); this.show(b);
       if (b.fall?.kind !== kind) { if (b.fall) b.group.remove(b.fall); const o = handItem(kind); b.fall = new THREE.InstancedMesh(o.geometry, o.material, 24); b.fall.kind = kind; b.fall.frustumCulled = false; b.group.add(b.fall); }
-      const edge = own(b, v.point(0, v.model.tub.z)), high = v.model.tub.y + 0.1, m = new THREE.Matrix4(); b.age = ((b.age ?? 0) + dt * 1.8) % 1; b.fall.visible = true;
-      for (let i = 0; i < 24; i++) { const f = (i / 24 + b.age) % 1; b.fall.setMatrixAt(i, m.makeRotationY(i * 2 + f * 4).setPosition((b.pile ? edge.x * (1 - f) : edge.x) + Math.sin(i * 4.1) * 0.7, high - f * f * high * 0.85, b.pile ? edge.z * (1 - f) : edge.z - 0.1 - f * 0.8)); } b.fall.instanceMatrix.needsUpdate = true;
+      const edge = own(b, v.point(0, v.model.tub.z)), high = v.model.tub.y + 0.1, m = new THREE.Matrix4(), land = b.pit ? own(b, v.point(0, v.model.tub.z - LANDS)) : null; b.age = ((b.age ?? 0) + dt * 1.8) % 1; b.fall.visible = true;
+      for (let i = 0; i < 24; i++) { const f = (i / 24 + b.age) % 1; if (land) { b.fall.setMatrixAt(i, m.makeRotationY(i * 2 + f * 4).setPosition(edge.x + (land.x - edge.x) * f + Math.sin(i * 4.1) * 0.7, high - f * f * high, edge.z + (land.z - edge.z) * f + Math.cos(i * 2.3) * 0.5 * f)); continue; } b.fall.setMatrixAt(i, m.makeRotationY(i * 2 + f * 4).setPosition((b.pile ? edge.x * (1 - f) : edge.x) + Math.sin(i * 4.1) * 0.7, high - f * f * high * 0.85, b.pile ? edge.z * (1 - f) : edge.z - 0.1 - f * 0.8)); } b.fall.instanceMatrix.needsUpdate = true;
     }
   }
 }

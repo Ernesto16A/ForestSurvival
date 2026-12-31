@@ -5,6 +5,8 @@ import { contact, semisNear, Vehicle } from './vehicle.js';
 import { apart, board, fleet, grab, guide, put, slowed, stopAtBoard, stuck } from './ramps.js';
 import { ENGINES, highOf, TANKS, TURBO } from './items.js';
 import { fuse } from './fuse.js';
+/** How hard it rains, from 0 to 1, set in main.js. WET: how much of the speed and of the brakes is left on wet grass. */
+export const weather = { wet: 0 }; const WET = { speed: 0.85, brake: 0.6 };
 import { buildForklift } from './forklift.js';
 import { buildClaw, buildLoader, buildTractor, BUCKET, HANG } from './tractor.js';
 import { buildHarvester, HARVESTER, HEAD, headModel, LIFTED, TAIL } from './harvester.js';
@@ -440,7 +442,7 @@ export class Truck extends Vehicle {
   /** Circles that others run into while it stands still. */
   /** Where along it circles stand in for what is on its fork. */
   get carries() { return !this.tall ? [] : isAcross(this.load) && !secondOf(this.load) ? [FACE + 0.5] : [FACE + 0.5, FACE + 1.5]; }
-  circles() { return [...this.hull.map(z => ({ ...this.point(0, z), r: this.model.r - 0.05, top: 1.4, truck: this })), ...this.carries.map(z => ({ ...this.point(0, z), r: 0.45, low: this.lift, top: this.lift + this.tall, truck: this })), ...(this.tool?.header ? HEAD.sides.map(s => ({ ...this.point(s, HEAD.from + HEAD.along), r: HEAD.r, top: 1.2, truck: this })) : this.tool?.claw ? [{ ...this.point(0, this.claw.z), r: 0.55, low: this.claw.y, top: this.claw.y + 1.35, truck: this }] : this.tool ? [{ ...this.point(0, BUCKET.at), r: BUCKET.r, ...(this.raised && { low: 2.2 }), top: this.raised ? 3.4 : 0.75, truck: this }] : [])]; }
+  circles() { return this.lifted([...this.hull.map(z => ({ ...this.point(0, z), r: this.model.r - 0.05, top: 1.4, truck: this })), ...this.carries.map(z => ({ ...this.point(0, z), r: 0.45, low: this.lift, top: this.lift + this.tall, truck: this })), ...(this.tool?.header ? HEAD.sides.map(s => ({ ...this.point(s, HEAD.from + HEAD.along), r: HEAD.r, top: 1.2, truck: this })) : this.tool?.claw ? [{ ...this.point(0, this.claw.z), r: 0.55, low: this.claw.y, top: this.claw.y + 1.35, truck: this }] : this.tool ? [{ ...this.point(0, BUCKET.at), r: BUCKET.r, ...(this.raised && { low: 2.2 }), top: this.raised ? 3.4 : 0.75, truck: this }] : [])]); }
   /** Points to aim at: the bed, or the whole truck. */
   points(bed) { const { aim } = this.model; return (aim ? aim[bed ? 0 : 2] : bed ? this.model.bed ? [-2.5, -1.7, -0.9, -0.1] : [-1.8, -0.9, 0] : [-2.3, -1.2, 0, 1, 2]).flatMap(z => [-0.9, 0, 0.9].map(x => ({ ...this.point(x, z), y: this.heightAt(z) + (aim ? aim[bed ? 1 : 3] : bed ? 1.1 : 1.2) }))); }
   /** How far a point is ahead of the truck's middle. */
@@ -458,22 +460,22 @@ export class Truck extends Vehicle {
   /** gas and turn run from -1 to 1. With no driver, pass zeros and the truck rolls to a stop. */
   update(dt, gas, turn, handbrake) {
     if (this.tool?.claw && this.task) { gas = 0; handbrake = true; }      // it stands while the claw is at work
-    const before = this.speed, onTrack = false;      // there are no roads yet, the player is to build them
-    const dry = this.fuel <= 0, works = this.works, top = works ? WORK_SPEED : onTrack ? DRIVE.trackSpeed : this.fastest, train = this.train, motor = ENGINES[this.motorKind], accel = this.model.accel * motor.strong * (this.turbo ? TURBO.strong : 1), haul = train.filter(t => t.model.gate?.ramp), pull = (this.turbo ? (1 + motor.tow) / 2 : motor.tow) ** train.filter(t => t.kind !== 'dolly').length;
+    this.alight(); const before = this.speed, onTrack = false;      // there are no roads yet, the player is to build them
+    const slick = weather.wet > 0.1 && groundAt(this.pos.x, this.pos.z, Math.max(0, this.pos.y)) < 0.05, brake = DRIVE.brake * (slick ? WET.brake : 1), dry = this.fuel <= 0, works = this.works, top = works ? WORK_SPEED : onTrack ? DRIVE.trackSpeed : this.fastest * (slick ? WET.speed : 1), train = this.train, motor = ENGINES[this.motorKind], accel = this.model.accel * motor.strong * (this.turbo ? TURBO.strong : 1), haul = train.filter(t => t.model.gate?.ramp), pull = (this.turbo ? (1 + motor.tow) / 2 : motor.tow) ** train.filter(t => t.kind !== 'dolly').length;
     this.stuck = !this.driver ? null : (haul.length ? stuck(haul) : null) ?? fleet.waits(train); if (this.stuck) { gas = 0; handbrake = true; } else if (Math.abs(gas) > 0.1) for (const t of haul) t.open = false;      // the ramp goes up by itself when it is pulled away
     let v = this.speed, braking = false; const held = haul.map(grab);
     const slow = rate => { v = Math.sign(v) * Math.max(0, Math.abs(v) - rate * dt); };
     if (Math.abs(gas) > 0.1) this.stopping = false;
-    if (handbrake || this.stopping || !this.driver) { slow(DRIVE.brake); braking = true; }
-    else if (dry) { if (gas * v < -0.005) { slow(DRIVE.brake); braking = true; } else slow(DRIVE.coast); }      // without fuel it rolls out, only the brakes still work
-    else if (gas > 0.05) { if (v < -0.1) { slow(DRIVE.brake); braking = true; } else if (v < top * gas) v = Math.min(top * gas, v + accel * pull * (1.15 - v / top) * dt); else v = Math.max(top * gas, v - 3.5 * dt); }
-    else if (gas < -0.05) { if (v > 0.1) { slow(DRIVE.brake); braking = true; } else if (works && v < WORK_SPEED * 0.75 * gas) v = Math.min(WORK_SPEED * 0.75 * gas, v + 3.5 * dt); else v = Math.max(works ? WORK_SPEED * 0.75 * gas : DRIVE.reverse * gas * (1 - 0.4 * Math.abs(this.steer) / DRIVE.lock), v - accel * 0.7 * dt); }
+    if (handbrake || this.stopping || !this.driver) { slow(brake); braking = true; }
+    else if (dry) { if (gas * v < -0.005) { slow(brake); braking = true; } else slow(DRIVE.coast); }      // without fuel it rolls out, only the brakes still work
+    else if (gas > 0.05) { if (v < -0.1) { slow(brake); braking = true; } else if (v < top * gas) v = Math.min(top * gas, v + accel * pull * (1.15 - v / top) * dt); else v = Math.max(top * gas, v - 3.5 * dt); }
+    else if (gas < -0.05) { if (v > 0.1) { slow(brake); braking = true; } else if (works && v < WORK_SPEED * 0.75 * gas) v = Math.min(WORK_SPEED * 0.75 * gas, v + 3.5 * dt); else v = Math.max(works ? WORK_SPEED * 0.75 * gas : DRIVE.reverse * gas * (1 - 0.4 * Math.abs(this.steer) / DRIVE.lock), v - accel * 0.7 * dt); }
     else slow(DRIVE.coast);
     this.speed = v = slowed([this, ...train], v); if (this.driver) this.fuel = Math.max(0, this.fuel - Math.abs(v) * dt / ENGINES[this.motorKind].metres);
 
     // The rear axle rolls straight ahead and the front wheels pull the nose round.
     this.turnWheels(dt, this.model.base < 0 ? -turn : turn);
-    const was = train.length && [this, ...train].map(t => [t.pos.x, t.pos.z, t.heading]), bent = train.map(t => t.folds());
+    const was = [this, ...train].map(t => [t.pos.x, t.pos.z, t.heading]), stood = v ? [this, ...train].map(t => t.footing()) : null, bent = train.map(t => t.folds());
     const { rear, base } = this.model; let ax = this.pos.x + this.sin * rear, az = this.pos.z + this.cos * rear;
     ax += this.sin * v * dt; az += this.cos * v * dt;
     const yawRate = -v * Math.tan(this.steer) / base;
@@ -484,7 +486,8 @@ export class Truck extends Vehicle {
     if (v) stopAtBoard(this, train);
     // Bent until a trailer touches what is in front of it: that last bit of movement is undone and the truck stops.
     this.folded = !!v && train.some((t, i) => { const now = t.folds(); return now > 0 && now > bent[i]; });
-    if (this.folded) {
+    const edge = !!v && [this, ...train].some((t, i) => t.footing().some((y, k) => y < stood[i][k] - 0.36));      // an axle would go over the edge of a ramp or a raised floor
+    if (this.folded || edge) {
       [this, ...train].forEach((t, i) => { [t.pos.x, t.pos.z, t.heading] = was[i]; });
       this.speed = 0; for (const t of train) t.place(0);
     }
@@ -498,7 +501,7 @@ export class Truck extends Vehicle {
 
   /**
    * Turns the front wheels. Only the keys and the speed matter: never the trailer, and never the direction of travel.
-   * The wheels turn at a steady rate and roll back to the middle more slowly, as in Ernest's CoalHaul.
+   * The wheels turn at a steady rate and roll back to the middle more slowly, as in CoalHaul.
    */
   turnWheels(dt, turn) {
     const v = Math.abs(this.speed), fast = Math.min(1, v / DRIVE.trackSpeed), lock = Math.min(this.model.lock ?? DRIVE.lock, this.model.reaps && this.trailer?.model.gentle || 9) / (1 + v * v / (this.model.steady ?? 45));
@@ -509,24 +512,26 @@ export class Truck extends Vehicle {
 
   collide() {
     const { hull } = this, { r: own } = this.model, claw = !!this.tool?.claw, load = claw ? [this.claw.z] : this.carries, lift = claw ? this.claw.y : this.lift, { bears } = this, head = this.tool?.header || bears ? HEAD.sides.map(side => ({ side })) : [], scoop = this.tool && !claw && !head.length && !this.raised ? [BUCKET.at] : [];      // load: a pallet on the fork, which goes over beds and piles. scoop: a bucket that is down, which goes into heaps
+    const path = this.onto ? null : this.path(), all = this.near;
     for (const along of [...hull, ...load, ...scoop, ...head]) {
       const wide = head.includes(along), c = wide ? this.point(along.side, bears ? LIFTED.seat : HEAD.from + HEAD.along) : this.point(0, along);
       const over = load.includes(along), digs = scoop.includes(along), r = over ? 0.42 : digs ? BUCKET.r : wide ? HEAD.r : own;
-      for (const o of obstaclesNear(this.pos.x, this.pos.z)) {
+      for (const o of all) {
         if (over && (o.truck || o.cart || o.log || o.pile || o.hall && o.top < 3 || o.top < this.pos.y + lift)) continue;
         if (wide && bears && ((o.low ?? 0) > this.pos.y + lift + LIFTED.high || o.top < this.pos.y + lift + 0.05)) continue;      // it goes over or under that on the fork
         if (wide && !bears && o.truck?.model.cradle && !o.truck.bears) continue;      // it goes over a header trailer
         if ((digs || wide) && (o.heap || o.log || o.top < 0.15)) continue;
-        if (o.truck && (o.truck === this || o.truck === this.trailer || o.truck.model.long || apart(this, o.truck))) continue;
+        if (o.truck && (o.truck === this || o.truck === this.trailer || o.truck.model.long || apart(this, o.truck) || this.reaches(o.truck, o))) continue;
         const dx = c.x - o.x, dz = c.z - o.z, min = o.r + r;
         if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
         const d = Math.hypot(dx, dz) || 0.001;
+        if (d < min && path && this.clears(o, path)) continue;
         if (d < min) { this.shove(dx / d, dz / d, min - d); c.x += dx / d * (min - d); c.z += dz / d * (min - d); }
       }
     }
   }
   /** Runs into the semi-trailers that stand near. A semi-truck gets its back under their front, not its cab. */
-  meet() { for (const t of semisNear(this.hull.map(l => this.point(0, l)))) { const hit = t.truck !== this && !apart(this, t) && contact(this, t); if (hit) this.shove(hit.nx, hit.nz, hit.deep); } }
+  meet() { for (const t of semisNear(this.hull.map(l => this.point(0, l)))) { const hit = t.truck !== this && !apart(this, t) && !this.reaches(t) && contact(this, t); if (hit) this.shove(hit.nx, hit.nz, hit.deep); } }
   /** weight: how much of the knock counts against the speed, from 0 to 1. */
   shove(nx, nz, depth, weight = 1) {
     this.pos.x += nx * depth; this.pos.z += nz * depth;

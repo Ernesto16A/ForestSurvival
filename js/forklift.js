@@ -73,8 +73,8 @@ export class Forks {
   /** Whether the fork should already go to the height of a place. */
   ahead(t, p) { const { side, ahead } = this.off(t, p); return Math.abs(side) < 1.1 && ahead > -0.8 && ahead < 2.6; }
   far(t, p) { const { side, ahead } = this.off(t, p); return Math.hypot(side, ahead); }
-  /** Whether what is carried is close enough to a place on a bed. From beside a long one it need not be right at the middle. */
-  at(t, p) { const { side, ahead } = this.off(t, p); return Math.hypot(side, ahead) < 0.7 || Math.abs(side) < 1.1 && Math.abs(ahead) < 0.55; }
+  /** Whether what is carried is close enough to a place on a bed. From beside a long one it need not be right at the middle, and the fork may reach too far. */
+  at(t, p) { const { side, ahead } = this.off(t, p); return Math.hypot(side, ahead) < 0.7 || Math.abs(side) < 1.1 && ahead < 0.55 && ahead > -0.95; }
   /** How far the fork is under a pallet that stands there: how far beside its middle, how far the middle is from the back of the fork, and how far that still is from its closest edge. */
   under(t, p) {
     const dx = p.x - t.pos.x, dz = p.z - t.pos.z, across = Math.abs(Math.sin(p.turn - t.heading)) > 0.7, side = dx * t.cos - dz * t.sin, mid = dx * t.sin + dz * t.cos - FACE; return { across, side, mid, gap: mid - (across ? 0.5 : 1) };
@@ -181,7 +181,7 @@ export class Forks {
     // On another pile, turned the way it is.
     for (const p of loose) if (p.kind === 'pallet' && this.ahead(t, p) && !loose.some(o => o.kind === 'pallet' && o.y > p.y + 0.05 && Math.hypot(o.x - p.x, o.z - p.z) < 0.35)) {
       const by = around(p, loose), y = Math.max(...stackOn(p, by).map(o => o.y + highOf(o.kind))), turn = nearest(t.heading, p.turn - first.turn, Math.PI), spot = { x: p.x, z: p.z, y, turn }, foot = outOf(spot, first), next = second && outOf(spot, second);
-      out.push({ ...spot, name: 'on the pile', problem: this.far(t, p) > 1.5 ? null : borne(foot, by) < 0.6 ? 'It would tip over here' : next && borne(next, by) < 0.6 ? ALONE : tooHigh(world(spot), by) ? FULL_PILE : high(world(spot), by, spot) ?? (clash(world(spot), by) ? 'Something is in the way there' : null), put: land });
+      out.push({ ...spot, name: 'on the pile', problem: this.far(t, p) > 1.5 ? null : world(spot).map(o => this.items.refuse?.(o)).find(Boolean) ?? (borne(foot, by) < 0.6 ? 'It would tip over here' : next && borne(next, by) < 0.6 ? ALONE : tooHigh(world(spot), by) ? FULL_PILE : high(world(spot), by, spot) ?? (clash(world(spot), by) ? 'Something is in the way there' : null)), put: land });
     }
     for (const o of out) if (!o.problem) o.problem = o.y - t.pos.y > MOST ? 'Too high for the forklift' : !o.bay && o.y + tall > (this.items.ceiling?.(o.x, o.z, o.y) ?? 99) + 0.05 ? 'It would touch the ceiling' : null;
     return out.filter(o => this.ahead(t, o)).sort((a, b) => this.far(t, a) + (a.problem ? 0.6 : 0) - this.far(t, b) - (b.problem ? 0.6 : 0));
@@ -193,7 +193,9 @@ export class Forks {
     const p = t.point(0, seatOf(t.load)), turn = nearest(t.heading, 0), long = turn + t.load[0].turn, loose = this.loose(t), second = secondOf(t.load), base = second && new Set(stackOn(second, t.load)); let first = null;
     // Whether something stands there: along the middle of a pallet, two metres long.
     const blocked = ({ x, z }, y) => [-0.8, -0.4, 0, 0.4, 0.8].some(d => { const px = x + Math.sin(long) * d, pz = z + Math.cos(long) * d; return Math.abs(Math.max(0, groundAt(px, pz, t.pos.y)) - y) > 0.06 || allNear(px, pz).some(o => !o.log && !o.pile && !o.goods && !(o.low > y + 1.5 || o.top < y + 0.05) && Math.hypot(o.x - px, o.z - pz) < o.r + 0.4); });
-    for (const { x, z } of berths(p.x, p.z, long, 1)) {      // the closest one that is free
+    // In the marked places of a warehouse it goes right into them, when it lies the way they do.
+    const marked = t.pos.y < 0.5 ? [] : (this.items.marked?.(p) ?? []).filter(m => Math.abs(Math.sin(m.turn - long)) < 0.1), near = m => Math.hypot(m.x - p.x, m.z - p.z), spots = marked.filter(m => near(m) < 1.25 && (!second || (o => marked.some(q => Math.hypot(q.x - o.x, q.z - o.z) < 0.1))(outOf({ x: m.x, z: m.z, y: 0, turn }, second)))).sort((a, b) => near(a) - near(b) + (second ? b.pair - a.pair : 0));
+    for (const { x, z } of [...spots, ...berths(p.x, p.z, long, 1)]) {      // the closest one that is free
       const y = Math.max(0, groundAt(x, z, t.pos.y)), at = { x, z, y, turn }, list = t.load.map(o => outOf(at, o)), near = around(at, loose), one = blocked(at, y) || clash(list.filter((_, i) => !base?.has(t.load[i])), near) || !!this.halls.aside(list, null, true).problem, two = second && (blocked(outOf(at, second), y) || clash(list, near));
       const place = { ...at, name: '', problem: one ? 'Something is in the way' : two ? ALONE : list.map(o => this.items.refuse?.(o)).find(Boolean) ?? (this.back(t, at) ? null : this.items.towers(list, near, t.pos.y)), put: l => { this.halls.aside(l, null); return this.items.land(l); } }; if (!place.problem) return place; first ??= place;
     }

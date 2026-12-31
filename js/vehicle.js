@@ -1,6 +1,6 @@
 // What the trucks and the trailers share: how they run into each other, the row they stand in and the tailgate at the back.
 import * as THREE from 'three';
-import { groundAt, obstaclesNear, wheelAt } from './world.js';
+import { allNear, groundAt, obstaclesNear, wheelAt } from './world.js';
 import { handItem, LIQUIDS, LITRES, TANKS } from './items.js';
 import { GHOST } from './fires.js';
 import { fuse } from './fuse.js';
@@ -26,6 +26,7 @@ export function contact(a, b) {
 /** The loose semi-trailers near some places. They are met by their real shapes, everything else by circles. */
 export const semisNear = spots => new Set(spots.flatMap(p => obstaclesNear(p.x, p.z)).map(o => o.truck).filter(t => t?.model.long));
 
+const CURB = 0.36;      // what a wheel gets over, or down from
 const SWING = 2.6;      // how much of the way a tailgate moves in a second
 /** How many of each part a vehicle has. parts: what it is made of, has: what was saved, or nothing for a new blueprint. Tanks, hitches, wool for the seats and electric parts came later:
  *  a vehicle that was finished without them has them. Older ones also had planks for sides, which are gone. */
@@ -140,8 +141,40 @@ export class Vehicle {
   onto = null; denied = null;
   /** What stands on it. */
   get riders() { return ridersOf(this); }
+  /** Whether a forklift on a raised floor may lean over the flat bed of a vehicle, to get its fork to the far side: the floor ends before it, so it never gets onto it. at: a place, which then has to belong to the bed and not to the cab. */
+  reaches(c, at) {
+    const top = c.model.top; if (!this.model.fork || !this.raisedUp || !c.done || !top?.flat || c.onto || this.pos.y < c.pos.y + top.high - 0.36) return false;
+    return !at || (at.x - c.pos.x) * c.sin + (at.z - c.pos.z) * c.cos < top.mid + top.long + 0.4;
+  }
+  /** Forklifts could once drive onto flat beds: one that was saved up there comes down. */
+  alight() { if (this.model.fork && this.raisedUp && [0, 0.5, 1].every(k => { const p = this.point(0, this.model.rear + this.model.base * k); return groundAt(p.x, p.z, this.pos.y) < this.pos.y - 0.5; })) { this.pos.y = 0; this.slope = 0; this.place(0); } }
   /** How high the ground is for it at a place, or the trailer it is on. */
-  floorAt(x, z) { return this.onto ? floorOf(this.onto, x, z) : groundAt(x, z); }
+  floorAt(x, z) {
+    if (this.onto) return floorOf(this.onto, x, z); const along = (x - this.pos.x) * this.sin + (z - this.pos.z) * this.cos, y = Math.max(0, this.heightAt(along)), g = groundAt(x, z, y); if (g > y - CURB) return g;
+    const p = this.point(0, along), mid = groundAt(p.x, p.z, y); return g < mid - CURB ? mid : g;      // no wheel drops off the side of a stone ramp or a raised floor
+  }
+  /** Back up on what it stood on when the game was saved. */
+  stay([y, slope]) { this.pos.y = y; this.slope = slope; this.place(0); }
+  /** Whether it is up on a stone ramp or a raised floor. */
+  get raisedUp() { return !this.onto && this.pos.y > 0.5; }
+  /** What it can run into. */
+  get near() { return this.raisedUp ? allNear(this.pos.x, this.pos.z) : obstaclesNear(this.pos.x, this.pos.z); }
+  /** How high what it rolls over is, all along it, from one of its axles on: a function of the place along it. What it can't climb and where it would drop counts as level. */
+  path() {
+    const { mid, hl, rear = 0 } = this.model, step = 0.1, at = (a, y) => { const p = this.point(0, a), g = groundAt(p.x, p.z, y - 0.08); return g < y - CURB ? y : g; }, ways = [1, -1].map(way => {
+      const out = [at(rear, Math.max(0, this.heightAt(rear)) + 0.08)]; for (let a = rear + way * step; way * a < way * mid + hl + 1.6; a += way * step) out.push(at(a, out.at(-1))); return out;
+    });
+    return a => { const list = ways[a < rear ? 1 : 0]; return list[Math.min(list.length - 1, Math.round(Math.abs(a - rear) / step))]; };
+  }
+  /** Whether something isn't in its way because of its height: it carries the ramp or the floor that this rolls over, or is a storey above or below. path: see there. */
+  clears(o, path) {
+    const a = (o.x - this.pos.x) * this.sin + (o.z - this.pos.z) * this.cos, y = path(a); if (!o.house && y < 0.5 && !(o.low > 1.6 && o.truck)) return false; if (o.top <= y + 0.1 || o.low >= y + 2.3 && y > 0.5 || o.truck && o.low >= y + 2) return true;
+    if (!o.house) return false; const m = this.point(0, a), d = Math.hypot(m.x - o.x, m.z - o.z) || 1, k = Math.min(1, 0.2 / d); return o.top <= groundAt(o.x + (m.x - o.x) * k, o.z + (m.z - o.z) * k, y - 0.1) + 0.1;      // a bit further in than a wall at the side
+  }
+  /** Circles of it up there are that much higher. */
+  lifted(list) { return this.raisedUp ? list.map(c => ({ ...c, low: (c.low ?? 0) + this.pos.y, top: c.top + this.pos.y })) : list; }
+  /** How high the ground is under its axles. */
+  footing() { const { rear = 0, base } = this.model; return this.onto || this.model.fixed ? [] : (base === undefined ? [0] : [rear, rear + base]).map(a => { const p = this.point(0, a); return groundAt(p.x, p.z, Math.max(0, this.heightAt(a))); }); }
   // open: whether the tailgate is or goes down. ajar: how far it is, from 0 to 1.
   open = false; ajar = 0;
   /** What it is made of now. */
@@ -153,7 +186,7 @@ export class Vehicle {
   heightAt(along) { return this.pos.y + along * this.slope; }
   /** Stands on its wheels. back: where the rear ones are. front: where the front ones are, or for a trailer { at, y }: how high its drawbar is held. dt: how long that took, or nothing to be there at once. */
   restOn(back, front, rolled, dt) {
-    const r = this.model.tyre, pair = z => [0.77, -0.77].map(s => wheelAt(this.point(s, z), this.sin, this.cos, r, this.onto ? (x, z) => floorOf(this.onto, x, z) : undefined)), b = pair(back), f = typeof front === 'number' ? pair(front) : null, mid = p => (p[0] + p[1]) / 2;
+    const r = this.model.tyre, pair = z => [0.77, -0.77].map(s => wheelAt(this.point(s, z), this.sin, this.cos, r, (x, z) => this.floorAt(x, z))), b = pair(back), f = typeof front === 'number' ? pair(front) : null, mid = p => (p[0] + p[1]) / 2;
     const slope = ((f ? mid(f) : front.y) - mid(b)) / ((f ? front : front.at) - back), y = mid(b) - back * slope, lean = (b[0] - b[1] + (f ? f[0] - f[1] : b[0] - b[1])) / 2 / 1.54, k = dt === undefined ? 1 : 1 - Math.exp(-Math.abs(rolled) * 7 - dt * 6);
     this.pos.y += (y - this.pos.y) * k; this.slope = f ? this.slope + (slope - this.slope) * k : (front.y - this.pos.y) / front.at; this.lean += (lean - this.lean) * k;
     this.group.position.copy(this.pos); this.group.rotation.set(-Math.atan(this.slope), this.heading, Math.atan(this.lean), 'YXZ');

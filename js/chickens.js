@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { groundAt } from './world.js';
 import { fuse } from './fuse.js';
 import { Sheep } from './sheep.js';
+import { thirsty } from './care.js';
 
 export const CHICKEN_PRICE = 15, CHICKEN_WORTH = 10, CHICK_WORTH = 4;      // what one costs at the market, and what the market pays for one
 /** How much meat one gives. Any sword is enough for one hit. */
@@ -43,6 +44,7 @@ export class Chickens extends Sheep {
   get tall() { return 0.75; }
   get broad() { return 0.5; }
   build(coat, young) { return buildChicken(young ? DOWN : FEATHERS[coat % FEATHERS.length], young); }
+  thirsts(s) { return thirsty(this, s); }
   /** No berries for them: their chicks come out of eggs. */
   get hatches() { return true; }
   make(o) { return super.make({ ...o, keen: false }); }

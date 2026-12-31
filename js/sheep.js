@@ -100,7 +100,7 @@ export class Sheep {
   // ---------- walking ----------
   /** One step towards a place, around what is in the way. Gives how far it still is. */
   go(s, gx, gz, top, dt, more) {
-    if (!s.near || (s.age += dt) > 1 || Math.hypot(s.x - s.near.x, s.z - s.near.z) > 4) { s.age = 0; s.near = { x: s.x, z: s.z, list: obstaclesAt(s.x, s.z).filter(o => o.sheep !== s && !((o.top ?? 9) < 0.35) && !((o.low ?? 0) > 1) && Math.hypot(o.x - s.x, o.z - s.z) < 11 + o.r && !(s.goal?.it && Math.hypot(o.x - s.goal.x, o.z - s.goal.z) < 0.5)) }; }
+    if (!s.near || (s.age += dt) > 1 || Math.hypot(s.x - s.near.x, s.z - s.near.z) > 4) { s.age = 0; s.near = { x: s.x, z: s.z, list: obstaclesAt(s.x, s.z).filter(o => o.sheep !== s && !(s.goal?.led && o.sheep) && !((o.top ?? 9) < 0.35) && !((o.low ?? 0) > 1) && Math.hypot(o.x - s.x, o.z - s.z) < 11 + o.r && !(s.goal?.it && Math.hypot(o.x - s.goal.x, o.z - s.goal.z) < 0.5)) }; }
     const round = s.free > 0 ? s.near.list.filter(o => o.house && Math.hypot(o.x - gx, o.z - gz) > 1.5) : [...s.near.list, ...more], dist = Math.hypot(gx - s.x, gz - s.z), way = Math.atan2(gx - s.x, gz - s.z), reach = Math.min(top > 3 ? 4 : 2, dist + 0.2);
     const clear = a => { const sn = Math.sin(a), cs = Math.cos(a); let least = reach; for (const o of round) { const ox = o.x - s.x, oz = o.z - s.z, l = ox * sn + oz * cs, w = Math.abs(ox * cs - oz * sn); if (l > 0 && l < least + o.r && w < o.r + this.wide + 0.06) least = Math.min(least, Math.max(0, l - o.r - this.wide)); } return least; };
     let best = way, most = -Infinity, open = reach; for (let i = 0; i <= 9; i++) for (const k of i ? [-1, 1] : [1]) { const a = way + k * i * 0.28, c = clear(a), worth = c / reach * 3 - i * 0.2 - (s.side && i && k !== s.side ? 0.35 : 0); if (worth > most) { most = worth; best = a; open = c; s.pick = i ? k : 0; } }
@@ -120,6 +120,10 @@ export class Sheep {
   }
   /** Now and then a few steps to another place close by. */
   stray(s, dt, more) {
+    const to = this.lead?.(s) ?? null; if (to) {      // a chicken that goes in or out through the hatch of its coop, see barns.js
+      if (!s.goal?.led) { s.goal = { led: true }; s.near = null; s.stuck = 0; this.settle(); } this.go(s, to.x, to.z, this.pace.graze * 2, dt, []); if (s.stuck > 3) { s.stuck = 0; s.free = 2; } return;
+    }
+    if (s.goal?.led) { s.goal = null; s.stuck = s.wait = 0; s.near = null; this.settle(); }      // on with it, others want to come through
     const dry = !!this.water && thirsty(this, s); if ((s.hungry || dry) && !s.goal?.it && (s.look2 -= dt) <= 0) { s.look2 = 1.5; const free = it => !this.pens?.crosses(s, it), w = s.hungry && this.food?.near(s, SMELL, free) || dry && this.water.spring(s, SMELLS, free); if (w) { s.goal = w; s.near = null; s.stuck = 0; this.settle(); } }
     if (s.goal?.it) {
       const w = s.goal, far = Math.hypot(w.x - s.x, w.z - s.z); if (far < w.r + this.wide + 0.35) { if (w.wet ? this.water.sip(w.it, LITRES) : this.food.eat(w.it)) w.wet ? this.drink(s) : this.feed(s); else { s.goal = null; this.settle(); } return; }

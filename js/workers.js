@@ -115,12 +115,12 @@ export class Workers {
   order(w, job) {
     w.job = job; w.why = null; if (job) w.paid = true; if (WORK[job]) { w.hall ??= this.places(w.bed)[0] ?? null; } else if (w.where !== 'hall') w.hall = null; w.thought = 0;
   }
-  letGo(w) { this.empty(w); this.jobs.lose(w); w.body.object.removeFromParent(); this.list.splice(this.list.indexOf(w), 1); w.bed.hired = null; w.bed.kept = true; w.bed.offered = false; }
+  letGo(w) { this.rise(w); this.empty(w); this.jobs.lose(w); w.body.object.removeFromParent(); this.list.splice(this.list.indexOf(w), 1); w.bed.hired = null; w.bed.kept = true; w.bed.offered = false; }
   /** To the next factory that is close enough. */
   move(w) { const all = this.places(w.bed), next = all[(all.indexOf(w.hall) + 1) % all.length]; if (!next || next === w.hall) return false; this.empty(w); if (w.where !== 'home' && w.where !== 'porch') this.leave(w); w.hall = next; return true; }
   empty(w) { if (w.hands) for (let n = w.hands[1]; n > 0; n--) this.drop(w.hands[0], w.body.pos, n); w.hands = w.task = null; this.grip(w); }
   /** After a night that was slept through everyone starts the day at home. */
-  wake() { for (const w of this.list) { w.meal = null; if (w.hands) this.empty(w); w.steps = []; w.claim = []; w.coming = false; w.where = 'home'; Object.assign(w.body.pos, this.bedside(w.bed)); w.body.pos.y = groundAt(w.body.pos.x, w.body.pos.z); this.grip(w); } }
+  wake() { for (const w of this.list) { this.rise(w); w.meal = null; if (w.hands) this.empty(w); w.steps = []; w.claim = []; w.coming = false; w.where = 'home'; Object.assign(w.body.pos, this.bedside(w.bed)); w.body.pos.y = groundAt(w.body.pos.x, w.body.pos.z); this.grip(w); } }
   save() { for (const w of this.list) w.bed.hired = { name: w.name, coat: w.bed.hired.coat, job: w.job, ...(w.items && { items: w.items, sorts: 3 }), ...(w.supplies && { supplies: w.supplies }), ...(w.unit && { unit: [w.unit.x, w.unit.z] }), paid: w.paid, fed: w.fed, ...(w.phone && { phone: true }), ...(w.mail.some(m => m.at !== null) && { mail: w.mail.filter(m => m.at !== null).map(m => [m.key, m.at, m.seen ? 1 : 0]) }), ...(w.hunger >= 0 && { hunger: w.hunger }), ...(w.owed && { owed: w.owed }), ...(w.day >= 0 && { day: w.day }), ...(w.over && { over: w.over }), ...(w.extra >= 0 && { extra: w.extra }), ...(w.late >= 0 && { late: w.late }), ...(w.coming && { from: [w.body.pos.x, w.body.pos.z] }), ...(w.hall && { at: [w.hall.x, w.hall.z] }), ...(w.hands && { hands: w.hands, ...(w.shelf && { shelf: w.shelf }) }), ...(w.tool && { tool: w.tool }), ...(w.where === 'field' && !this.houses.homeAt(w.body.pos.x, w.body.pos.z) && { out: [w.body.pos.x, w.body.pos.z] }) }; }
   /** What is seen in the hands. The tool is only out while someone works with it and carries nothing. */
   grip(w) { const [kind, n] = w.meal ? [w.meal, 1] : w.hands ?? []; w.body.hold({ R: kind ?? (w.where === 'field' && w.tool?.kind || null), L: kind && !isBoth(kind) && n > 1 ? kind : null, n: n ?? 1 }); }
@@ -157,7 +157,7 @@ export class Workers {
   }
   // A trailer home can only be moved once whoever lives there is inside, and they stay inside while it is hitched or stands on another trailer.
   /** Leaves everything and goes inside, or starts on the way again after the trailer moved a little. */
-  goIn(w) { if (w.hands) this.empty(w); w.claim = []; w.task = null; w.search = w.wild = null; w.last = false; if (w.where === 'hall') this.leave(w); else this.toHome(w); this.grip(w); }
+  goIn(w) { this.rise(w); if (w.hands) this.empty(w); w.claim = []; w.task = null; w.search = w.wild = null; w.last = false; if (w.where === 'hall') this.leave(w); else this.toHome(w); this.grip(w); }
   /** Whether the place of someone is in their trailer, and how high the floor is for them there or on its step. */
   floorFor(w) {
     const { trailer: t } = w.bed, { pos } = w.body; if (t) { const dx = pos.x - t.pos.x, dz = pos.z - t.pos.z, side = dx * t.cos - dz * t.sin, along = dx * t.sin + dz * t.cos, { floor, half, door } = t.model.room; if (Math.abs(along) < half && Math.abs(side) < 1) return t.pos.y + floor; if (Math.abs(along - door) < 0.4 && side > -1.45 && side < 0) return t.pos.y + 0.32; }
@@ -199,19 +199,37 @@ export class Workers {
   /** Whether a crate is where the workers of a house keep their food. */
   pantry(o) { return this.list.some(w => { const room = !w.bed.trailer && apart(w.bed, o) < 12 && this.houses.homeAt(w.bed.x, w.bed.z); return room && this.belongs(room, o); }); }
   /** Whether food lies in a house where workers live, loose or as a heap: that is theirs, so nobody carries it away. */
-  kept(o) { if (!MEAL[o.kind]) return false; const room = this.houses.homeAt(o.x, o.z); return !!room && this.list.some(w => !w.bed.trailer && this.houses.homeAt(w.bed.x, w.bed.z) === room); }
+  kept(o) { if (this.diners?.stores(o)) return true; if (!MEAL[o.kind]) return false; const room = this.houses.homeAt(o.x, o.z); return !!room && this.list.some(w => !w.bed.trailer && this.houses.homeAt(w.bed.x, w.bed.z) === room); }
+  /** The seat someone has in a restaurant that has something to eat for them right now, or null. */
+  table(w) { return w.seat && !w.held && this.diners.list.includes(w.seat.r) && this.diners.portion(w.seat.r) ? w.seat : null; }
+  /** Someone goes to the restaurant, takes a meal, sits down and eats, and goes home. done: what comes of the meal. Gives whether they go. */
+  dine(w, done) {
+    const seat = this.table(w); if (!seat || !['home', 'porch', 'field'].includes(w.where)) return false; const { r, t, i } = seat, { diners, jobs } = this, first = diners.portion(r)[0], chair = diners.chair(t, i), get = jobs.near(w, first, 0.8, undefined, true), by = jobs.near(w, chair, 0.75, [0.75, 1.1, 1.5, 2, 2.6], true); if (!get || !by) return false;
+    const out = w.where === 'home' ? this.outOfHome(w.bed) : [], mine = w.dines = {}, home = () => { w.where = 'out'; this.toPorch(w); };
+    w.steps = [...out, { goal: get }, { ...get }, { face: { x: first.x, z: first.z }, wait: 0.7, then: () => { const all = w.dines === mine && diners.list.includes(r) && diners.portion(r); if (!all) return home(); for (const c of all) c.take(); done(); w.meal = all[0].kind; this.grip(w); } },
+      { goal: by }, { ...by }, { x: chair.x, z: chair.z }, { then: () => { if (!diners.list.includes(t)) return home(); w.sits = { t, i, facing: chair.facing }; diners.sit(t, i, true); } }, { wait: 14, then: () => this.rise(w) }, { ...by }, { then: home }];
+    w.where = 'out'; w.to = 'dine'; w.spot = null; return true;
+  }
+  /** Gets up from the table. */
+  rise(w) { if (w.sits) this.diners.sit(w.sits.t, w.sits.i, false); if (w.sits || w.to === 'dine') w.meal = null; w.sits = null; w.dines = null; this.grip(w); }
+  /** After work, straight to the restaurant when dinner is due there. Gives whether someone goes. */
+  supper(w) {
+    const day = Math.floor(this.now / 1440), m = this.now % 1440, { day: worked } = w; if (w.hunger >= 0 || worked !== day || worked <= w.fed || w.late === day || w.extra === day || m < UNTIL || m > BED) return false;
+    return this.dine(w, () => { w.fed = worked; w.thought = 0; });
+  }
   /** What someone takes for one meal, the simplest food first: a list of what is in larder(), once for every piece, or null when it isn't enough. */
-  portion(w) {
-    const all = this.larder(w), order = Object.keys(MEAL), out = []; let need = 1;
+  portion(w, dining = false) {
+    if (dining && this.table(w)) return this.diners.portion(w.seat.r); const all = this.larder(w), order = Object.keys(MEAL), out = []; let need = 1;
     for (const kind of order) if (all.filter(c => c.kind === kind).reduce((n, c) => n + c.n, 0) >= MEAL[kind]) { order.unshift(kind); break; }      // one kind that is enough by itself
     for (const kind of new Set(order)) for (const c of all) if (c.kind === kind) for (let i = 0; i < c.n && need > 1e-6; i++) { out.push(c); need -= 1 / MEAL[kind]; }
     return need > 1e-6 ? null : out;
   }
-  feeds(w) { return !!this.portion(w); }
+  feeds(w) { return !!this.portion(w, true); }
   /** Someone eats: { done: what comes of it, now: without going to the crate first }. Gives whether there is food. */
   eat(w, done, now) {
-    const food = this.portion(w); if (!food) return false; const [first] = food, home = w.where === 'home' || w.where === 'porch';
-    const take = () => { const all = this.portion(w); if (!all) return; for (const c of all) c.take(); done(); if (home && this.awake(this.served)) { w.meal = all[0].kind; this.grip(w); } }, over = { wait: 6, then: () => { w.meal = null; this.grip(w); } };
+    if (!now && this.dine(w, done)) return true; if (now) w.dines = null;
+    const food = this.portion(w, now); if (!food) return false; const [first] = food, home = w.where === 'home' || w.where === 'porch';
+    const take = () => { const all = this.portion(w, now); if (!all) return; for (const c of all) c.take(); done(); if (home && this.awake(this.served)) { w.meal = all[0].kind; this.grip(w); } }, over = { wait: 6, then: () => { w.meal = null; this.grip(w); } };
     if (now || w.where !== 'porch' || !w.spot || apart(first, w.body.pos) > 5 || this.houses.homeAt(first.x, first.z)?.hires) { take(); if (home && !w.steps.length) w.steps = [over]; else { w.meal = null; this.grip(w); } return true; }
     const at = this.jobs.near(w, first, 0.7), { spot } = w; w.steps = [...(at ? [at] : []), { face: { x: first.x, z: first.z }, wait: 0.6, then: take }, over, { x: spot.x, z: spot.z }]; return true;
   }
@@ -224,7 +242,7 @@ export class Workers {
       if (w.coming) continue; const free = !w.steps.length && (w.where === 'porch' || w.where === 'home');
       if (w.hunger >= 0) {
         const open = day * 1440 + UP, shut = day * 1440 + FROM; if (day <= w.hunger + REST || minutes < open) continue; const last = minutes >= shut - 2;
-        if ((minutes < shut || was < shut) && (free || last) && this.eat(w, () => { w.hunger = -1; w.thought = 0; }, last)) back.push(w.name); else if (minutes >= shut && w.skipped !== day) { w.skipped = day; if (!fresh && !this.texts(w)) none.push(w.name); }
+        if ((minutes < shut || was < shut) && (free || last) && this.eat(w, () => { w.hunger = -1; w.thought = 0; }, last)) back.push(w.name); else if (minutes >= shut && w.skipped !== day) { w.skipped = day; if (w.job && !fresh && !this.texts(w)) none.push(w.name); }      // who has no work keeps quiet about it
       } else if (w.day > w.fed) {
         const { day: worked } = w, over = w.late === worked, next = (worked + 1) * 1440, end = over ? next + UP : worked * 1440 + (w.extra === worked ? LATE : UNTIL), shut = over ? next + FROM : worked * 1440 + DINNER, late = minutes >= shut;
         if (minutes < end && !(over && minutes >= worked * 1440 + LATE)) continue; const last = minutes >= shut - 2;      // last: the last moment for it, before the work of the next day could begin
@@ -233,11 +251,12 @@ export class Workers {
       }
     }
     const who = all => all.length > 4 ? `${all.slice(0, 3).join(', ')} and ${all.length - 3} more` : all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0], many = all => all.length > 1;
+    const where = names => { const all = this.list.filter(w => names.includes(w.name)), out = all.filter(w => w.seat).length; return out === all.length ? 'in the restaurant' : `${out ? 'in the restaurant, or ' : ''}inside or in the crate at ${many(names) ? 'their homes' : 'the home'}`; };
     if (gone.length) this.announce(`${who(gone)} had no dinner and won't work for ${REST} days. After that breakfast brings ${many(gone) ? 'them' : gone[0]} back`);
     if (starved.length) this.announce(`${who(starved)} had no breakfast after the overtime and won't work for ${REST} days. After that breakfast brings ${many(starved) ? 'them' : starved[0]} back`);
     if (none.length) this.announce(`${who(none)} had no breakfast and ${many(none) ? "don't" : "doesn't"} work today`);
-    if (short.length) this.announce(`There is no dinner for ${who(short)}. Put food inside or in the crate at ${many(short) ? 'their homes' : 'the home'} before 22:00`);
-    if (early.length) this.announce(`There is no breakfast for ${who(early)} after the overtime. Put food inside or in the crate at ${many(early) ? 'their homes' : 'the home'} before 9:00`);
+    if (short.length) this.announce(`There is no dinner for ${who(short)}. Put food ${where(short)} before 22:00`);
+    if (early.length) this.announce(`There is no breakfast for ${who(early)} after the overtime. Put food ${where(early)} before 9:00`);
     if (back.length) this.news(`${who(back)} had breakfast and can work again`);
   }
 
@@ -279,6 +298,13 @@ export class Workers {
     const b = this.stand(h, i); w.task = { from: null, to: i, kind, n }; w.steps = [...this.inside(h, own(h, w.body.pos), b), { ...world(h, b.x, b.z) }, { at: i, wait: 0.3, then: () => this.lay(w, i) }];
   }
   /** Someone outside sees a bear or wolves: they go home and stay there for a while. */
+  /** Everyone who isn't inside or under a roof goes home until the storm is over. */
+  storm(minutes, until, roofed) {
+    let out = 0; for (const w of this.list) {
+      if (w.coming || w.fright >= until || w.where === 'field' && roofed(w.body.pos)) continue; w.fright = until; w.scare = 'the thunderstorm'; if (w.where !== 'field') continue; out++; w.steps = []; if (w.hands) this.empty(w); w.thought = 0;
+    }
+    if (out) this.news(`Thunderstorm! ${out === 1 ? 'One worker goes' : `${out} workers go`} home until it is over`);
+  }
   flee(w, minutes, what = 'a bear') { if (w.where !== 'field' || w.fright > minutes) return; w.fright = minutes + FRIGHT; w.scare = what; w.steps = []; if (w.hands) this.empty(w); w.thought = 0; this.news(`${w.name} saw ${what} and runs home`); }
   /** Decides what to do next. */
   think(w, minutes) {
@@ -294,9 +320,9 @@ export class Workers {
   }
   /** What someone is doing, in words. name(kind), many(kind): what things are called. */
   doing(w, minutes, many) {
-    if (w.coming) return `${w.name} is on the way here`; const on = this.shift(minutes, w); if (on && w.job && !this.willing(w, minutes) && w.where !== 'home') return `${w.name} stopped until you pay €${this.due(w)}`; if (w.meal) return `${w.name} is eating`; if (w.fright > minutes) return `${w.name} ${w.where === 'porch' || w.where === 'home' ? 'hides from' : 'runs home from'} ${w.scare}`; if ((w.where === 'porch' || w.where === 'home') && this.awake(minutes) && !w.home?.problem) { const wait = w.hunger + REST + 1 - Math.floor(minutes / 1440); if (w.hunger >= 0) return `${w.name} missed a meal and needs breakfast ${wait > 0 ? `in ${wait === 1 ? 'one day' : `${wait} days`}` : `from 7:00 to 9:00`}`; if (w.day > w.fed && !on && !this.feeds(w)) return `${w.name} has nothing to eat`; } if (w.home?.problem) return `${w.name} can't work. ${w.home.problem}`; if (w.where === 'field') return `${w.name} ${w.say ?? 'is at work'}`; if (JOBS[w.job] && on && w.why && w.where !== 'home') return `${w.name} can't go on: ${w.why}`; if (w.bed.trailer && w.where === 'home' && this.awake(minutes)) return on && !w.held && w.why ? `${w.name} can't go on: ${w.why}` : `${w.name} sits inside`; if (w.where === 'home') return on ? `${w.name} gets up` : `${w.name} sleeps here`;
+    if (w.coming) return `${w.name} is on the way here`; const on = this.shift(minutes, w); if (on && w.job && !this.willing(w, minutes) && w.where !== 'home') return `${w.name} stopped until you pay €${this.due(w)}`; if (w.meal) return `${w.name} is eating${w.to === 'dine' && w.where === 'out' ? ' in the restaurant' : ''}`; if (w.fright > minutes) return `${w.name} ${w.where === 'porch' || w.where === 'home' ? 'hides from' : 'runs home from'} ${w.scare}`; if ((w.where === 'porch' || w.where === 'home') && this.awake(minutes) && !w.home?.problem) { const wait = w.hunger + REST + 1 - Math.floor(minutes / 1440); if (w.hunger >= 0) return `${w.name} missed a meal and needs breakfast ${wait > 0 ? `in ${wait === 1 ? 'one day' : `${wait} days`}` : `from 7:00 to 9:00`}`; if (w.day > w.fed && !on && !this.feeds(w)) return `${w.name} has nothing to eat`; } if (w.home?.problem) return `${w.name} can't work. ${w.home.problem}`; if (w.where === 'field') return `${w.name} ${w.say ?? 'is at work'}`; if (JOBS[w.job] && on && w.why && w.where !== 'home') return `${w.name} can't go on: ${w.why}`; if (w.bed.trailer && w.where === 'home' && this.awake(minutes)) return on && !w.held && w.why ? `${w.name} can't go on: ${w.why}` : `${w.name} sits inside`; if (w.where === 'home') return on ? `${w.name} gets up` : `${w.name} sleeps here`;
     if (WORK[w.job] && !w.hall) return `${w.name} has no factory to work in`; if (w.where === 'porch' || w.where === 'out' && w.to === 'porch') return w.job === null && !w.paid ? `${w.name} waits for something to do` : w.job ? `${w.name} is off until 9:00` : `${w.name} has time off`;
-    if (w.where === 'out') return `${w.name} is on the way ${w.to === 'work' ? 'to the factory' : 'home'}`;
+    if (w.where === 'out') return `${w.name} is on the way ${w.to === 'work' ? 'to the factory' : w.to === 'dine' ? 'to the restaurant' : 'home'}`;
     return w.task ? `${w.name} carries ${many(baseOf(w.task.kind))}` : `${w.name} has nothing to carry now`;
   }
   /** Goes on with the steps of someone. Gives whether they walk. */
@@ -304,7 +330,7 @@ export class Workers {
     const { body } = w, s = w.steps[0]; body.vel.set(0, 0, 0); body.crank = null; w.turns = null; if (!s) return;
     const next = () => { if (w.steps[0] === s) w.steps.shift(); };
     if (s.goal) { const to = this.leg(body.pos, s.goal); w.steps.splice(0, to === s.goal ? 1 : 0, { way: new Way({ x: body.pos.x, z: body.pos.z }, to) }); return; }
-    if (s.way) { if (s.way.look(0.8)) w.steps.splice(0, 1, ...s.way.path.map(p => ({ x: p.x, z: p.z }))); return; }
+    if (s.way) { if (s.way.look(0.8)) w.steps.splice(0, 1, ...s.way.path.map(p => p.x === undefined ? { ...p } : { x: p.x, z: p.z })); return; }
     if (s.door?.trailer) { s.door.pass = 1.6; if ((s.left = (s.left ?? 0.35) - dt) <= 0) next(); return; } if (s.shut?.trailer) { s.shut.pass = Math.min(s.shut.pass, 0.35); return next(); }
     if (s.door) { const d = s.door; if (close && !d.open && this.houses.list.includes(d)) { this.houses.turnDoor(d, body.pos, []); s.mine = w.opened = d; s.left = 0.35; } if (!(s.left > 0) || (s.left -= dt) <= 0) next(); return; }
     if (s.shut) { const d = s.shut; if (w.opened === d && d.open && this.houses.list.includes(d) && Math.hypot(pos.x - d.x, pos.z - d.z) > 0.9) this.houses.turnDoor(d, body.pos, []); w.opened = null; return next(); }
@@ -342,6 +368,7 @@ export class Workers {
       if (trailer) { bed.inside = w.where === 'home'; if (bed.inside) { this.ride(w, dt, minutes, close); continue; } if (body.object.parent !== this.scene) { this.scene.add(body.object); this.grip(w); } }
       body.object.visible = close; if (!close) { body.pos.y = groundAt(body.pos.x, body.pos.z); continue; }
       if (w.where === 'porch' && !w.steps.length) { const near = apart(body.pos, pos) < 6, a = near ? Math.atan2(pos.x - body.pos.x, pos.z - body.pos.z) : w.ahead ?? body.facing; this.face(body, Math.sin(a), Math.cos(a), dt); }      // looks at the player who comes to them
+      if (w.sits) { const { object } = body, floor = groundAt(body.pos.x, body.pos.z); body.pos.y = floor; body.vel.set(0, 0, 0); body.facing = w.sits.facing; body.write(dt); object.rotation.order = 'YXZ'; object.scale.setScalar(1); object.position.set(body.pos.x, floor, body.pos.z); object.rotation.set(0, w.sits.facing, 0); continue; }
       const y = trailer ? this.floorFor(w) : groundAt(body.pos.x, body.pos.z); body.pos.y += (y - body.pos.y) * (1 - Math.exp(-14 * dt)); body.animate(dt * rush);
       const lies = w.where === 'home' && !w.steps.length && !this.awake(minutes), { object } = body; object.rotation.order = 'YXZ'; object.rotation.x = 0; object.scale.setScalar(1);
       if (lies) { const p = besideBed(w.bed, 0, 0.88); object.scale.setScalar(0.92); object.position.set(p.x, w.bed.group.position.y + LYING + 0.1, p.z); object.rotation.set(-Math.PI / 2, w.bed.turn, 0); }

@@ -11,7 +11,7 @@ const DAWN = 6, DUSK = 20;        // the sun is up between these hours, the moon
 const col = c => new THREE.Color(c);
 /** What the sky shader, the mountains and the lights read. Set by setHour. */
 const day = { sun: { value: new THREE.Vector3() }, moon: { value: new THREE.Vector3() }, haze: { value: col('#fff') }, mid: { value: col('#fff') }, zenith: { value: col('#fff') },
-  light: { value: 1 }, glow: { value: 0 }, lamp: new THREE.Vector3(), lampColor: col('#fff'), lampPower: 0, above: col('#fff'), below: col('#fff'), fill: 1 };
+  light: { value: 1 }, glow: { value: 0 }, cover: { value: 0 }, mist: { value: 0 }, flash: { value: 0 }, lamp: new THREE.Vector3(), lampColor: col('#fff'), lampPower: 0, above: col('#fff'), below: col('#fff'), fill: 1 };
 const LOOKS = {      // colours at noon, with the sun near the horizon, and at night
   haze: [col('#e3dfc6'), col('#f0b06c'), col('#1b2a47')], mid: [col('#93c4e2'), col('#a99bb0'), col('#12203f')], zenith: [col('#5a92c4'), col('#4d6a9c'), col('#070d20')],
   above: [col('#bcd8f2'), col('#c9b6c4'), col('#6f8fd0')], below: [col('#94845a'), col('#8a6a4c'), col('#2a3550')] };
@@ -29,6 +29,13 @@ function setHour(hour) {
   day.fill = lerp(1.5, 2.2, light);
 }
 day.white = col('#ffe6bd');
+const CLEAR_SKY = { cloud: 0, fog: 0, flash: 0 }, GREY = { haze: [col('#a9b1b5'), col('#141b28')], mid: [col('#8d979f'), col('#0f1622')], zenith: [col('#737e88'), col('#0a101a')], above: [col('#b4bfc9'), col('#5d74a0')] }, MIST = [col('#cfd3d1'), col('#1f2a3b')], tint = col('#fff');
+/** What clouds and fog do to the light: greyer, and hardly any sun. Each from 0 to 1. */
+function setWeather({ cloud, fog, flash }) {
+  const light = day.light.value, dull = Math.max(cloud, fog * 0.75); day.cover.value = cloud; day.mist.value = fog; day.flash.value = flash; if (!dull && !flash) return;
+  for (const k in GREY) (day[k].value ?? day[k]).lerp(tint.copy(GREY[k][1]).lerp(GREY[k][0], light), cloud * 0.9); for (const k of ['haze', 'mid']) day[k].value.lerp(tint.copy(MIST[1]).lerp(MIST[0], light), fog * 0.85);
+  day.glow.value *= 1 - dull * 0.9; day.lampPower *= 1 - dull * lerp(0.4, 0.82, light); day.lampColor.lerp(tint.set('#dfe6ee'), dull * 0.8 * light); day.fill *= 1 + 0.12 * dull; day.fill += flash * 3.2;
+}
 
 // ---------- maths shared by the ground, props and physics ----------
 export function seeded(a) {
@@ -158,9 +165,9 @@ float litter(vec2 p, float wood){ return wood <= 0. ? 0. : wood * smoothstep(4.,
 function makeSky() {
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { uSun: day.sun, uMoon: day.moon, uHaze: day.haze, uMid: day.mid, uZenith: day.zenith, uLight: day.light, uGlow: day.glow, uTime: { value: 0 } },
+    uniforms: { uSun: day.sun, uMoon: day.moon, uHaze: day.haze, uMid: day.mid, uZenith: day.zenith, uLight: day.light, uGlow: day.glow, uCover: day.cover, uMist: day.mist, uFlash: day.flash, uTime: { value: 0 } },
     vertexShader: `varying vec3 vDir; void main(){ vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }`,
-    fragmentShader: `uniform vec3 uSun, uMoon, uHaze, uMid, uZenith; uniform float uTime, uLight, uGlow; varying vec3 vDir; ${GLSL}
+    fragmentShader: `uniform vec3 uSun, uMoon, uHaze, uMid, uZenith; uniform float uTime, uLight, uGlow, uCover, uMist, uFlash; varying vec3 vDir; ${GLSL}
       float fb(vec2 p){ return vnoise(p)*.5 + vnoise(p*2.1+4.)*.27 + vnoise(p*4.3)*.15 + vnoise(p*8.7)*.08; }
       void main(){
         vec3 d = normalize(vDir); float y = max(d.y, 0.);
@@ -168,7 +175,7 @@ function makeSky() {
         vec3 c = mix(uHaze, uMid, smoothstep(0., .28, y));
         c = mix(c, uZenith, smoothstep(.2, .9, y));
         c += vec3(.9,.28,.06) * uGlow * pow(s, 3.) * (1. - smoothstep(0., .45, y)) * .55;       // sunrise and sunset, on the sun's side
-        float dark = 1. - smoothstep(.05, .8, uLight);
+        float open = (1. - uCover) * (1. - uMist * .9), dark = (1. - smoothstep(.05, .8, uLight)) * open;
         vec3 cell = floor(d * 70.), at = fract(d * 70.) - .5; float pick = hash2(cell.xy + cell.z * 17.3);
         c += vec3(.85,.9,1.) * step(.965, pick) * smoothstep(.2, .05, length(at)) * (.35 + .9*fract(pick*911.)) * smoothstep(.02, .25, y) * dark;
         float disc = smoothstep(.99905, .99925, m);
@@ -176,10 +183,12 @@ function makeSky() {
         c += vec3(.35,.48,.8) * pow(max(m, 0.), 220.) * .35 * dark;
         vec2 q = d.xz / (y + .16) * 1.5 + uTime * .006;
         float n = fb(q), lit = fb(q + uSun.xz * .22);
-        float cloud = smoothstep(.5, .72, n) * smoothstep(.03, .2, y);
+        float cloud = smoothstep(.5, .72, n) * smoothstep(.03, .2, y) * open;
         vec3 puff = mix(vec3(.66,.62,.66), mix(vec3(1.,.95,.84), vec3(1.,.62,.36), uGlow), clamp(.65 + (n - lit) * 3.5, 0., 1.)) * mix(.045, 1., uLight);
         c = mix(c, puff + uHaze * .35 * (1. - uLight), cloud * mix(.6, .92, uLight));
-        c += (vec3(1.,.72,.36) * (pow(s, 6.) * .16 + pow(s, 90.) * .4) + vec3(1.,.9,.7) * smoothstep(.9988,.9993,s) * 3.) * smoothstep(-.12, .04, uSun.y) * smoothstep(-.02, .015, d.y);
+        c += (vec3(1.,.72,.36) * (pow(s, 6.) * .16 + pow(s, 90.) * .4) + vec3(1.,.9,.7) * smoothstep(.9988,.9993,s) * 3.) * smoothstep(-.12, .04, uSun.y) * smoothstep(-.02, .015, d.y) * open * open;
+        c *= 1. - uCover * (.34 * (1. - smoothstep(.3, .75, n)) - .1) * smoothstep(.02, .3, y);       // a closed cover with darker and lighter parts
+        c = mix(c, uHaze, uMist * (1. - smoothstep(.1, .8, y) * .55)); c += vec3(.55,.6,.75) * uFlash * (.35 + .65 * n);
         gl_FragColor = vec4(c, 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -203,10 +212,10 @@ function makeMountains() {
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('high', new THREE.Float32BufferAttribute(high, 1)); geo.setIndex(idx);
-    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTop: { value: col(color) }, uHaze: day.haze, uLight: day.light },
+    const m = new THREE.Mesh(geo, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { uTop: { value: col(color) }, uCover: day.cover, uMist: day.mist, uHaze: day.haze, uLight: day.light },
       vertexShader: 'attribute float high; varying float vHigh; void main(){ vHigh = high; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-      fragmentShader: `uniform vec3 uTop, uHaze; uniform float uLight; varying float vHigh;
-        void main(){ gl_FragColor = vec4(mix(uHaze, uTop * mix(vec3(.035,.05,.10), vec3(1.), uLight), vHigh), 1.);
+      fragmentShader: `uniform vec3 uTop, uHaze; uniform float uLight, uCover, uMist; varying float vHigh;
+        void main(){ gl_FragColor = vec4(mix(uHaze, uTop * mix(vec3(.035,.05,.10), vec3(1.), uLight), vHigh * (1. - uCover * .72) * (1. - min(1., uMist * 1.3))), 1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }));
@@ -753,11 +762,11 @@ export function createWorld(scene, { small, calm }) {
     setShadows(part) { const { shadow } = sun, size = (small ? 1024 : 2048) * part; if (shadow.mapSize.x === size) return; shadow.mapSize.setScalar(size); shadow.map?.dispose(); shadow.map = null; },
     setDensity(f) { for (const g of greenery) for (const m of g.children) m.geometry.instanceCount = m.userData.full * f | 0; },
     /** truck and trailer are null while the player has none. */
-    update(time, hour, camera, feet, airborne, truck, trailer) {
-      setHour(hour);
+    update(time, hour, camera, feet, airborne, truck, trailer, air = CLEAR_SKY) {
+      setHour(hour); setWeather(air);
       scene.fog.color.copy(day.haze.value); ambient.color.copy(day.above); ambient.groundColor.copy(day.below); sun.color.copy(day.lampColor); sun.intensity = day.lampPower;
       const wood = forest(feet.x, feet.z); shade = shade === null || Math.abs(wood - shade) > 0.9 ? wood : shade + (wood - shade) * 0.02;
-      scene.fog.near = lerp(60, 12, shade); scene.fog.far = lerp(375, 170, shade); ambient.intensity = day.fill * lerp(1, 0.8, shade);
+      scene.fog.near = lerp(60, 12, shade); scene.fog.far = lerp(375, 170, shade); ambient.intensity = day.fill * lerp(1, 0.8, shade); if (air.cloud) scene.fog.far *= 1 - 0.38 * air.cloud; if (air.fog) { scene.fog.near = lerp(scene.fog.near, 2, air.fog); scene.fog.far = lerp(scene.fog.far, 50, air.fog); }
       const sizes = plants.uSizes.value;      // half the width and length of both
       if (trailer) { const { model } = trailer, more = trailer.open && model.gate?.ramp ? model.gate.long / 2 + 0.3 : 0, mid = model.mid - more, hl = model.hl + more, hw = model.hw + (more && 0.15), at = trailer.point(0, mid);      // a ramp that is down lies on the grass too
         plants.uTrailer.value.set(at.x, at.z, trailer.sin, trailer.cos); sizes.z = hw; sizes.w = hl; }

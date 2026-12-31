@@ -33,7 +33,7 @@ export class Chat {
     this.add(text, 'you'); if (text[0] === '/') this.add(this.answer(text), 'game');
   }
   answer(text) {
-    const [name, ...rest] = text.slice(1).split(/\s+/), command = Object.hasOwn(this.commands, name.toLowerCase()) ? this.commands[name.toLowerCase()] : null;
+    const [name, ...rest] = text.slice(1).split(/\s+/), word = name.toLowerCase(), command = Object.hasOwn(this.commands, word) ? this.commands[word] : null;
     return command ? command.run(rest.join(' ')) ?? `Use it like this: ${command.use}` : `There is no such command. You can use ${Object.values(this.commands).map(c => c.use).join(' or ')}`;
   }
   /** Adds a line. who: 'you' or 'game'. */

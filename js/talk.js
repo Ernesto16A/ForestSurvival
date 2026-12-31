@@ -6,7 +6,7 @@ import { KINDS as MINES, MINE, mineTool, rockOf } from './mines.js';
 import { baseOf, isMass, leftOf, nameOf, namesOf } from './items.js';
 
 const WORN = 0.15;      // how much is left of a tool when someone starts to worry about it
-const ING = { farms: 'farming', harvests: 'harvesting', replants: 'replanting', loosens: 'loosening', shears: 'shearing', brings: 'bringing', carries: 'carrying', cuts: 'cutting', digs: 'digging', does: 'doing', fells: 'felling', fetches: 'fetching', gathers: 'gathering', gets: 'getting', looks: 'looking', mines: 'mining', picks: 'picking', plants: 'planting', puts: 'putting', runs: 'running', takes: 'taking', watches: 'watching', saws: 'sawing', supplies: 'supplying', turns: 'turning', waits: 'waiting' };
+const ING = { cooks: 'cooking', farms: 'farming', harvests: 'harvesting', replants: 'replanting', loosens: 'loosening', shears: 'shearing', brings: 'bringing', carries: 'carrying', cuts: 'cutting', digs: 'digging', does: 'doing', fells: 'felling', fetches: 'fetching', gathers: 'gathering', gets: 'getting', looks: 'looking', mines: 'mining', picks: 'picking', plants: 'planting', puts: 'putting', runs: 'running', takes: 'taking', watches: 'watching', saws: 'sawing', supplies: 'supplying', turns: 'turning', waits: 'waiting' };
 /** 'fells trees and cuts them' as 'felling trees and cutting them'. */
 const doing = text => text.replace(/^\w+|(?<= and )\w+/g, word => ING[word] ?? word), capital = text => text.replace(/^./, c => c.toUpperCase());
 const a = tool => (tool === 'axe' ? 'an ' : 'a ') + tool, some = (n, kind) => `${n} ${nameOf(kind)}${n === 1 ? '' : 's'}`, list = all => all.length > 1 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all[0];
@@ -51,9 +51,9 @@ function trouble(workers, w, time, on) {
 }
 /** What someone says about food, or null when there is enough of it. */
 function hunger(workers, w, minutes, time) {
-  const where = w.bed.trailer ? 'in the crate on the drawbar' : 'on the floor inside or in a crate by the front door', day = Math.floor(minutes / 1440), wait = w.hunger + REST + 1 - day;
+  const where = w.seat ? 'in the restaurant' : w.bed.trailer ? 'in the crate on the drawbar' : 'on the floor inside or in a crate by the front door', day = Math.floor(minutes / 1440), wait = w.hunger + REST + 1 - day;
   if (w.hunger >= 0) return `I had nothing to eat after my work, so I can't go on. ${wait > 0 ? `In ${wait === 1 ? 'one day' : `${wait} days`} I need breakfast first` : `I need breakfast first`}, between ${time(UP)} and ${time(FROM)}. Please put food ${where}.`;
-  if (!w.job || workers.feeds(w)) return null; if (w.day > w.fed && w.late === w.day) return `There is nothing to eat at home. I did overtime and need breakfast before ${time(FROM)}, or I can't work for ${REST} days. Please put food ${where}.`; return w.day > w.fed && !workers.shift(minutes, w) ? `There is nothing to eat at home. I need dinner before ${time(DINNER)}, or I can't work for ${REST} days. Please put food ${where}.` : `There is no food for my next dinner ${w.bed.trailer ? where : 'at home'} yet${w.bed.trailer ? '' : `. Please put it ${where}`}.`;
+  if (!w.job || workers.feeds(w)) return null; if (w.day > w.fed && w.late === w.day) return `There is nothing to eat ${w.seat ? 'in the restaurant' : 'at home'}. I did overtime and need breakfast before ${time(FROM)}, or I can't work for ${REST} days. Please put food ${where}.`; return w.day > w.fed && !workers.shift(minutes, w) ? `There is nothing to eat ${w.seat ? 'in the restaurant' : 'at home'}. I need dinner before ${time(DINNER)}, or I can't work for ${REST} days. Please put food ${where}.` : `There is no food for my next dinner ${w.seat || w.bed.trailer ? where : 'at home'} yet${w.seat || w.bed.trailer ? '' : `. Please put it ${where}`}.`;
 }
 /** What is critical for someone's work: why they stay put, or soon will. What passes by itself, such as an empty mine, isn't. Gives [what it is about, the sentence] for each. */
 export function critical(workers, w, minutes, time) {
@@ -63,7 +63,7 @@ export function critical(workers, w, minutes, time) {
   else if (w.day > w.fed && !workers.feeds(w)) out.push(['food', hunger(workers, w, minutes, time)]);
   if (tool && baseOf(w.tool?.kind) !== tool && !workers.jobs.toolAt(w.bed, tool) && !workers.jobs.laid(w)) out.push(['tool', trouble(workers, w, time, on)[0]]);
   else if (tool) { const best = w.tool ?? workers.jobs.toolAt(w.bed, tool)?.it, spare = workers.jobs.racksOf(w.bed).flatMap(r => r.load).some(it => it !== best && baseOf(it.kind) === tool); if (best && leftOf(best.kind, best.wear) < WORN && !spare) out.push(['worn', `My ${nameOf(best.kind)} is almost broken, and there is no other one on the rack.`]); }
-  if (on && !out.some(([key]) => key !== 'food' && key !== 'last' && key !== 'worn')) { const [no] = trouble(workers, w, time, on); if (no && !/full again|ripe yet|every mine is empty\.|to pick up|put away|no blueprints|enough|nothing to do|no animals|someone else brings/i.test(no)) out.push(['work', no]); }
+  if (on && !out.some(([key]) => key !== 'food' && key !== 'last' && key !== 'worn')) { const [no] = trouble(workers, w, time, on); if (no && !/full again|ripe yet|every mine is empty\.|to pick up|put away|no blueprints|enough|nothing to do|no animals|someone else brings|someone else cooks/i.test(no)) out.push(['work', no]); }
   return out;
 }
 /** The sentences someone says. minutes: the time, time(minutes): how it is written. */
@@ -72,7 +72,7 @@ export function talk(workers, w, minutes, time) {
   if (w.held) return w.where === 'home' ? 'I am inside. You can drive now, and I stay in here until you unhitch the trailer.' : 'I am going inside, so that you can drive.';
   if (!w.job) return `I have no work${due ? `, and you owe me €${due}` : ''}. Write something on my contract beside the front door.`;
   if (!workers.willing(w, minutes)) return `I stopped working. You owe me €${due}. You can pay me at the contract beside the front door.`;
-  if (w.fright > minutes) return `I saw ${w.scare} and ran home. I go out again at ${time(w.fright)}.`;
+  if (w.fright > minutes) return w.scare === 'the thunderstorm' ? `I stay at home until the thunderstorm is over. I go out again at ${time(w.fright)}.` : `I saw ${w.scare} and ran home. I go out again at ${time(w.fright)}.`;
   const fare = hunger(workers, w, minutes, time); if (fare && w.hunger >= 0) return `${fare}${due ? ` You owe me €${due}.` : ''}`;
   const [no, know] = trouble(workers, w, time, on), kinds = w.job === 'gather' && w.items, does = kinds ? `gathering ${list(kinds.map(gathered))}` : doing(job ? doesOf(w) : WORK[w.job]), out = [];
   if (no) out.push(no); else if (w.where === 'field') out.push(`I'm ${doing(w.say ?? doesOf(w))}.`); else if (w.where === 'hall') out.push(w.task ? `I'm carrying ${nameOf(w.task.kind)}${w.task.kind === 'iron' ? '' : 's'} in the factory.` : 'All is well in the factory. The machines are running.'); else if (on) out.push(`I'm about to start with ${does}.`);

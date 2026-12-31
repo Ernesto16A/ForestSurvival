@@ -1,7 +1,7 @@
 // Keyboard, mouse and touch, turned into one small state object.
 export function createInput(canvas) {
   const $ = id => document.getElementById(id), keys = new Set();
-  const input = { active: false, lookX: 0, lookY: 0, zoom: 0, jump: false, use: false, hitch: false, tow: false, build: false, remove: false, click: 0, digit: 0, view: false, stick: { x: 0, y: 0 }, onLock: null, mouse: false, using: false, right: false, hook: false, hover: false, menu: false, broken: false };      // broken: the mouse or the touch was lost while it was held, so nobody let go of it
+  const input = { active: false, lookX: 0, lookY: 0, zoom: 0, jump: false, use: false, hitch: false, tow: false, build: false, remove: false, click: 0, digit: 0, reload: false, view: false, stick: { x: 0, y: 0 }, onLock: null, mouse: false, using: false, right: false, hook: false, hover: false, menu: false, broken: false };      // broken: the mouse or the touch was lost while it was held, so nobody let go of it
   const stick = $('stick'), knob = stick.firstElementChild, jump = $('jump');
   const down = (...c) => c.some(k => keys.has(k)) ? 1 : 0;
   /** right: whether the right mouse button is down, hook: the same for the second touch button. Both turn null when the window loses the mouse. */
@@ -27,6 +27,7 @@ export function createInput(canvas) {
   /** T, or its button on a phone: the player's own phone. */
   input.takePhone = () => { const t = input.phone; input.phone = false; return t; };
   input.takePack = () => { const b = input.pack; input.pack = false; return b; };
+  input.takeReload = () => { const r = input.reload; input.reload = false; return r; };
   input.takeBuild = () => { const b = input.build; input.build = false; return b; };
   /** Mouse clicks and number keys, which only matter while building. click: 1 left, 2 right. */
   input.takeChoice = () => { const c = { click: input.click, digit: input.digit, remove: input.remove }; input.click = input.digit = 0; input.remove = false; return c; };
@@ -81,7 +82,7 @@ export function createInput(canvas) {
    *  the other way. So a report that is much bigger than the last one waits for the next, a few milliseconds. It counts in full when that one
    *  goes on in the same way, as in a true flick, only as far as that one when it is much smaller, and not at all when it goes elsewhere. */
   let held = null, seen = 0;
-  /** What no hand does: pixels per millisecond, and how many milliseconds a report may be late. Real flicks in Ernest's log reach about 13. */
+  /** What no hand does: pixels per millisecond, and how many milliseconds a report may be late. Real flicks in a player's log reach about 13. */
   const FASTEST = 18, LATE = 8;
   /** The biggest report since the last frame, for the log: { x, y, gap: ms since the one before, n: how many reports }. */
   input.most = null;
@@ -115,7 +116,7 @@ export function createInput(canvas) {
 
   /** Let go of the mouse and forget anything held down, for when a menu opens. */
   input.release = () => {
-    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.phone = input.remove = input.duck = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
+    input.broken = true; input.unclaim(); input.menu = input.mouse = input.using = false; input.right = input.hook = null; hover(false); keys.clear(); input.jump = input.use = input.hitch = input.tow = input.pick = input.view = input.build = input.pack = input.phone = input.reload = input.remove = input.duck = false; input.click = input.digit = 0; input.pipes = []; input.lookX = input.lookY = input.zoom = 0;
     walk = look = null; input.stick = { x: 0, y: 0 }; stick.hidden = true;
     if (document.pointerLockElement) document.exitPointerLock();
   };
@@ -130,6 +131,7 @@ export function createInput(canvas) {
     if (e.code === 'KeyF' && !e.repeat) input.hitch = true;
     if (e.code === 'KeyQ' && !e.repeat) input.tow = true;
     if (e.code === 'KeyT' && !e.repeat) input.phone = true;
+    if (e.code === 'KeyR' && !e.repeat) input.reload = true;
     if (e.code === 'KeyV' && !e.repeat) input.pick = true;
     if (e.code === 'KeyB' && !e.repeat) input.build = true;
     if (e.code === 'KeyX' && !e.repeat) input.remove = true;
@@ -208,6 +210,7 @@ export function createInput(canvas) {
   $('eyes').addEventListener('pointerdown', e => { e.preventDefault(); input.view = true; });
   for (const [id, key] of [['crop', 'grain'], ['seed', 'grist']]) $(id).addEventListener('pointerdown', e => { e.preventDefault(); input.pipes.push(key); });
   $('bag').addEventListener('pointerdown', e => { e.preventDefault(); input.pack = true; });
+  $('belt').addEventListener('pointerdown', e => { const key = e.target.closest('button')?.dataset.key; if (!key) return; e.preventDefault(); if (key === 'R') input.reload = true; else input.digit = +key; });
   $('duck').addEventListener('pointerdown', e => { e.preventDefault(); input.duck = true; });
   $('call').addEventListener('pointerdown', e => { e.preventDefault(); input.phone = true; });
   $('build').addEventListener('pointerdown', e => { e.preventDefault(); input.build = true; });

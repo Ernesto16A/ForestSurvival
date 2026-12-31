@@ -13,8 +13,11 @@ import { ghostTruck, Trucks, WHOLE } from './trucks.js';
 import { CLAW, HOME, LOADER, LOG_SEMI, RAMP_SEMI, SEMI_TRAILER, SHORT_LOG, SHORT_RAMP, SHORT_SEMI, SHORT_TANK, SHORT_TIP, SMALL_LOG, SMALL_TANK, SMALL_TIP, TANK_TRAILER, TIP_TRAILER, TRAILER, TRAILERS } from './trailer.js';
 import { RowView } from './rowview.js';
 import { seatAll } from './ramps.js';
+import { drawWarehouse, Warehouses } from './warehouses.js';
+import { drawGarage, Garages } from './garages.js';
+import { Barns, drawBarn } from './barns.js';
 import { ghostTrailer, Trailers, WHOLE_TRAILER } from './trailers.js';
-import { BUNDLE, baseOf, beamCell, crateRoom, footOf, inCrate, packed, unpacked, ghostItem, handItem, Items, nameOf, namesOf, LIQUIDS, BARREL, isBoth, isLoaded, isLong, isMass, isPart, isRowed, isEngine, ENGINES, isSnap, isTank, isTool, KINDS as ITEMS, leftOf, inBarrel, barrelOf, LITRES, DRINK, magOf } from './items.js';
+import { BUNDLE, baseOf, beamCell, crateOf, crateRoom, footOf, inCrate, packed, unpacked, ghostItem, handItem, Items, nameOf, namesOf, LIQUIDS, BARREL, isBoth, isLoaded, isLong, isMass, isPart, isRowed, isEngine, ENGINES, isSnap, isTank, isTool, KINDS as ITEMS, leftOf, inBarrel, barrelOf, LITRES, DRINK, magOf } from './items.js';
 import { Builder, lookSpot } from './build.js';
 import { gridLines } from './grid.js';
 import { regrid } from './pallets.js';
@@ -23,8 +26,9 @@ import { FURNACE, Furnaces, ghostFurnace, MELTS } from './furnaces.js';
 import { Factories, PARTS as TRUCK_PARTS, RAW } from './factories.js';
 import { Halls, OUTS, UNIT, UNITS, VAT } from './halls.js';
 import { ghostSawmill, SAWMILL, SAWN, Sawmills } from './sawmills.js';
-import { BASE, FENCES, ghostPart, Houses, KINDS as PARTS, nameOfPart, needsOfPart, STONES, ghostHome, HOMES, needsOfHome, placeHome } from './houses.js';
-import { isRear, FUEL_RACK, ghostWallRack, HANG, HOSE_RACK, RACK, Racks } from './racks.js';
+import { Marks } from './marks.js';
+import { BASE, FENCES, ghostPart, Houses, KINDS as PARTS, nameOfPart, needsOfPart, STONES, ghostHome, BARNS, DINER, GARAGES, HALL, HOMES, needsOfHome, placeHome } from './houses.js';
+import { isRear, FUEL_RACK, ghostWallRack, HANG, HOSE_RACK, PARTS_RACK, RACK, Racks } from './racks.js';
 import { ghostTable, RECIPES, TABLE, Tables } from './tables.js';
 import { CART, Carts, ghostCart, ghostWagon } from './carts.js';
 import { HORSE_CART, SEAT } from './wagon.js';
@@ -40,8 +44,9 @@ import { BED, Beds, ghostBed } from './beds.js';
 import { EXTRA, LATE, PAY, WORK, Workers } from './workers.js';
 import { Contracts, wording } from './contracts.js';
 import { DESK, Desks, ghostDesk } from './desks.js';
+import { Diners, drawDiner, FAR as WALKS, FITTINGS, ghostTable as ghostDinner, PLATES } from './diners.js';
 import { critical, talk } from './talk.js';
-import { doesOf, DROPS, gathered, GATHER, JOBS, Jobs, SUPPLIES } from './jobs.js';
+import { doesOf, DROPS, gathered, GATHER, JOBS, Jobs, NEEDS as GOODS, SUPPLIES } from './jobs.js';
 import { Chat } from './chat.js';
 import { ghostPower, KINDS as POWERED, ONLY, Power, REACH as WIRE_REACH } from './power.js';
 import { haze, LAMP } from './lamps.js';
@@ -51,9 +56,9 @@ import { ghostTrough, LITRES_IN, PAIL, TROUGHS, Troughs } from './troughs.js';
 import { days, DRIES, EATS, lacks, starving, thirsty as isThirsty, until } from './care.js';
 import { isBulk } from './bulk.js';
 import { BUNKER, Bunkers, ghostBunker, HOLDS } from './bunkers.js';
-import { drawRamp, FULL, SILO, Silos } from './silos.js';
+import { drawSilo, FULL, LONG, Silos, tilesOf } from './silos.js';
 import { ghostDisplay, makeDisplay, makePicture } from './displays.js';
-import { Belts, needsOfBelt } from './belts.js';
+import { Belts } from './belts.js';
 import { SHELTER, Shelters } from './shelters.js';
 import { CART_PRICE, drawMarket, MARKET, Markets, ODDS, PRICES, TEN_LITRES, WARES } from './markets.js';
 import { BLOWS as DIGS, ghostMine, KINDS as MINES, MINE, Mines, mineTool, rockOf } from './mines.js';
@@ -76,11 +81,14 @@ import { Laptop } from './laptop.js';
 import { CrewMap } from './crewmap.js';
 import { Phone } from './phone.js';
 import { drawPump, HALF } from './oil.js';
+import { drawStation, STATION_HALF, STATION_TILES } from './station.js';
 import { Player } from './player.js';
 import { createInput } from './input.js';
 import * as saves from './save.js';
 import { settings, saveSettings, bindSettings } from './settings.js';
-import { growl, howl, tune } from './sound.js';
+import { growl, howl, patter, thunder, tune } from './sound.js';
+import { KINDS, Weather } from './weather.js';
+import { weather as slippery } from './truck.js';
 
 const LOOK = 0.0022, CHAPTER = 1, MORNING = 8 * 60;   // CHAPTER goes up when the opening changes, so that an older open page starts over
 const $ = id => document.getElementById(id), canvas = $('view'), play = $('play');
@@ -113,7 +121,7 @@ function start(saved) {
   player.facing = saved.facing ?? AHEAD; scene.add(player.object);
   const items = new Items(scene, saved.items), bag = new Bag(items, player); items.quiver = () => bag.sheaf?.n ?? 0; bag.reset(saved.bag); player.hold(items.inHands);
   /** The egg of a chicken lies behind it. laid: when that was. Once someone has picked it up that is gone, and it won't hatch any more. */
-  const layEgg = c => { items.tumble('egg', 1, [-0.32, 0.32].map(d => ({ x: c.x + Math.sin(c.turn) * d, z: c.z + Math.cos(c.turn) * d, turn: c.turn })), 0.2); items.loose.at(-1).laid = Math.floor(minutes); };
+  const layEgg = c => { const nest = barns.nest(c); if (nest) items.put({ kind: 'egg', x: nest.x, y: nest.y, z: nest.z, turn: c.turn }); else items.tumble('egg', 1, [-0.32, 0.32].map(d => ({ x: c.x + Math.sin(c.turn) * d, z: c.z + Math.cos(c.turn) * d, turn: c.turn })), 0.2); items.loose.at(-1).laid = Math.floor(minutes); };
   /** A time in words, in hours or in days and hours. */
   const stretch = m => { const h = Math.max(1, Math.ceil(m / 60)), d = Math.floor(h / 24); return d ? `${d} ${d === 1 ? 'day' : 'days'}${h % 24 ? ` and ${h % 24} h` : ''}` : `${h} h`; };
   /** Once every game minute: eggs that have been lying where they were laid for long enough. */
@@ -121,7 +129,7 @@ function start(saved) {
   function brood() {
     if (Math.floor(minutes) === broodAt) return; broodAt = Math.floor(minutes); const out = [];
     for (const it of items.loose) if (it.laid !== undefined) { if (it.laid > minutes) it.laid = broodAt; else if (minutes - it.laid >= HATCHES) out.push(it); }
-    for (const it of out) { items.forget(it); chickens.hatch(it); } if (out.length) say(out.length === 1 ? 'A chick has hatched' : `${out.length} chicks have hatched`);
+    for (const it of out) { items.forget(it); chickens.hatch(barns.front(it) ?? it); } if (out.length) say(out.length === 1 ? 'A chick has hatched' : `${out.length} chicks have hatched`);
   }
   // The wheat that a hungry sheep finds, or what a chicken or a pig eats: on the ground, in a crate that stands there, in a trough, or in a heap.
   const foodOf = (kinds, is = it => kinds.includes(it.kind) || kinds.includes(inCrate(it.kind)?.kind)) => ({
@@ -134,9 +142,11 @@ function start(saved) {
   foxes.stole = kind => tellAll(kind === 'egg' ? 'A fox took an egg' : 'A fox took a chicken. It got out through an open gate or a gap'); foxes.dropped = (kind, at) => { if (Math.hypot(at.x - player.pos.x, at.z - player.pos.z) < 90) say(`The fox dropped the ${kind}`); };
   owls.dangers = () => [...foxes.feeds() ? foxes.list : [], ...wolves.feeds() ? wolves.list : []];
   Object.assign(halls, { houses, items });
-  furnaces.items = items; furnaces.widen(items); items.floorAt = (p, from) => houses.floorAt(p, from); items.ceiling = (x, z, y) => houses.ceiling(x, z, y);
+  furnaces.items = items; furnaces.widen(items); items.floorAt = (p, from) => houses.floorAt(p, from); items.ceiling = (x, z, y) => houses.ceiling(x, z, y - 0.45);      // on a pile it may begin only just above
+  const warehouses = new Warehouses(scene, houses, items, saved.warehouses); items.refuse = it => warehouses.refuse(it); items.marked = p => warehouses.berths(p);
+  const garages = new Garages(scene, houses, saved.garages), barns = new Barns(scene, houses, troughs, chickens, items, saved.barns);
   const forks = new Forks(scene, items, trucks, [trucks, trailers, carts], halls);
-  const hoses = new Hoses(scene, saved.hoses, { calm, items, power, halls, trucks, wells, troughs, tower, kits: [trucks, trailers, carts], drop: at => items.scatter(at.x, at.z, { hose: 1 }, 0) });
+  const hoses = new Hoses(scene, saved.hoses, { calm, items, power, halls, trucks, wells, troughs: barns.outlets, tower, kits: [trucks, trailers, carts], drop: at => items.scatter(at.x, at.z, { hose: 1 }, 0) }); power.busy = (o, n) => hoses.busy(o, n);
   const fires = new Fires(scene, saved.fires, calm), bushes = new Bushes(scene, saved.bushes), mushrooms = new Mushrooms(scene, saved.mushrooms), needs = new Needs(saved.needs); planting.onBush = b => bushes.add(b);
   // truck: the one that is driven, or else the closest finished one.
   let truck = null;
@@ -150,6 +160,15 @@ function start(saved) {
   const smelled = () => { const { x, z } = player.pos, know = spied(); return { ...know, driving: !!truck?.driver, bone: items.has(isBone), lit: !know.safe && wolves.feeds() && (foxes.bright(x, z, 14) || wolves.watches({ x, z }, 20)) }; }, isBone = kind => kind === 'bone';
   /** What a bear knows of the player. safe: it can't get at them. */
   const besideFire = know => { const fire = !!fires.glows(player.pos.x, player.pos.z, 10); return { ...know, fire, safe: know.safe || fire }; };      // a bear leaves somebody at a campfire alone
+  /** Rings on wild animals, see marks.js. */
+  const marks = { bears: new Marks(scene, bears, 'bear'), wolves: new Marks(scene, wolves, 'wolf', key => wolves.mild(key) ? 'white den' : 'pack den'), foxes: new Marks(scene, foxes, 'fox') };
+  const findable = { owl: { many: 'Owls', get on() { return owls.marked; }, set on(v) { owls.marked = v; } }, wolf: { many: 'Wolves', of: marks.wolves }, bear: { many: 'Bears', of: marks.bears }, fox: { many: 'Foxes', of: marks.foxes } };
+  /** The command /show: rings on one kind of animal, on or off. Without a name it lists them. */
+  function show(rest) {
+    const word = rest.trim().toLowerCase(), names = Object.keys(findable), name = names.find(n => word === n || word === findable[n].many.toLowerCase()), list = names.map(n => `/show ${n}${(findable[n].of ?? findable[n]).on ? ' (on)' : ''}`).join(', ');
+    if (!name) return word ? `There is no ${word} to show. You can use ${list}` : `You can use ${list}`;
+    const k = findable[name], m = k.of ?? k; m.on = !m.on; return m.on ? `${k.many} ${k.of ? 'and their dens ' : ''}show through the trees. The same again hides them` : `${k.many} are hidden by the trees again`;
+  }
   const spied = () => ({ ...heard(), y: player.pos.y, safe: !!truck?.driver || !!out, side: s => { const dx = s.x - player.pos.x, dz = s.z - player.pos.z, l = Math.hypot(dx, dz) || 1; return (dx * Math.cos(view.yaw) - dz * Math.sin(view.yaw)) / l; } });
   /** Puts a finished truck in the world, with a trailer unless hitch is null. hitch: where the trailer is, left out for one behind the truck. */
   function addVehicles(at, hitch) {
@@ -226,6 +245,7 @@ function start(saved) {
     view.boom = 1.1; resize();
   }
   /** Where the player's eyes are, with the bounce of the steps softened. */
+  const head2 = head.clone();
   function eyes(dt) {
     const b = player.body, lean = b.chest.rotation.x;
     if (truck?.driver || aloft()) { headY = null; player.object.updateWorldMatrix(true, false); return player.object.localToWorld(head.set(0, 1.7, 0.1)); }
@@ -321,9 +341,9 @@ function start(saved) {
   function leave() {
     trucks.settle(); const free = p => !truck.train.some(t => t.distance(p) <= 0.35) && !obstaclesNear(p.x, p.z).some(o => Math.hypot(o.x - p.x, o.z - p.z) < o.r + 0.35);
     const spots = truck.model.out.map(([s, a]) => truck.point(truck.onto ? Math.sign(s) * Math.max(1.8, Math.abs(s)) : s, a));      // from a trailer the driver steps down beside it
-    const p = spots.find(free) ?? spots[0];
+    const { y } = truck.pos, up = truck.raisedUp, p = up && spots.find(q => free(q) && Math.abs(groundAt(q.x, q.z, y) - y) < 0.6) || spots.find(free) || spots[0];
     truck.driver = null; truck.stopping = false; scene.add(player.object);
-    player.stand(p.x, p.z, truck.heading); player.hold(items.inHands); trucks.settle(); trailers.settle();
+    player.stand(p.x, p.z, truck.heading); if (up) player.pos.y = groundAt(p.x, p.z, y); player.hold(items.inHands); trucks.settle(); trailers.settle();
   }
   // ---------- bottles ----------
   const BOTTLE = 10;      // how much water a bottle gives: all of it, since whoever drinks one is far from home
@@ -358,9 +378,10 @@ function start(saved) {
   // ---------- silos and bunkers ----------
   /** A silo that is taken away takes along the conveyor that climbs into it. */
   silos.idle = s => belts.idle(s).map(b => belts.remove(b)).reduce((a, b) => { for (const k in b) a[k] = (a[k] ?? 0) + b[k]; return a; }, {});
-  const bunkers = new Bunkers(scene, saved.bunkers);
+  const bunkers = new Bunkers(scene, saved.bunkers), diners = new Diners(scene, { houses, items, bunkers }, saved.diners);
+  bunkers.silos = silos; silos.holds = s => belts.kindOf(s); silos.ready = () => belts.settle();
   bunkers.keep = c => fields.keep(c) ?? halls.keep(c) ?? silos.keep(c);
-  bunkers.onStop = (b, why, kit, v) => { if (why === 'full') say(v.load.length ? `The ${b.pile ? 'heap' : 'bunker'} is full` : `The ${kit.nameOf(v)} is empty`); else if (why === 'empty') say(`The ${kit.nameOf(v)} is empty`); };
+  bunkers.onStop = (b, why, kit, v) => { if (why === 'full') say(b.pit && v.load.length ? bunkers.refusal(b) : v.load.length ? `The ${b.pile ? 'heap' : 'bunker'} is full` : `The ${kit.nameOf(v)} is empty`); else if (why === 'empty') say(`The ${kit.nameOf(v)} is empty`); };
   const seeders = new Seeders(trailers, fields, f => trees.spray({ x: f.x, y: 0.1, z: f.z }, truck?.pos ?? player.pos, loose)), loaders = new Loaders(scene, trucks, trailers, bunkers, seeders, kind => many(kind)), claws = new Claws(scene, items, trucks, [trucks, trailers, carts], halls), harvesters = new Harvesters(scene, trucks, trailers, fields, seeders, kind => many(kind), (f, mat) => trees.spray({ x: f.x, y: 0.5, z: f.z }, truck?.pos ?? player.pos, mat));
   const sprayers = new Sprayers(trailers, fields, houses, (at, mat) => trees.spray(at, truck?.pos ?? player.pos, mat)), laying = () => !!truck?.driver && truck.works && sprayers.lays(chosen) && !truck.folded;      // laying: Space lays asphalt now, it doesn't brake
   let tipper = null;      // what tips its load now
@@ -373,22 +394,22 @@ function start(saved) {
     const v = chosen, slow = Math.abs(truck.speed) < 0.4, tapped = coarse ? pressed : space; if (!slow) return false;
     if (!v.model.tub || !v.load.length && !v.tipping) { const other = row().find(o => o.model.tub && o.load.length); if (space && other) say(`Press V to select the ${other.model.name} first`); return false; }
     if (v === truck && !v.tipping && trailers.behind(truck)) return false; const kit = trucks.list.includes(v) ? trucks : trailers; if (tapped) { const no = v.onto ? `Drive off the ${v.onto.model.name} first` : v.tipping || !tipHeld() ? null : bunkers.tip(kit, v); if (no) say(no); else if (v.tipping) tipper = v; }
-    const b = v.tipping ?? bunkers.behind(v), has = (o, what) => `${what}: ${o.n ? some(o.n, o.kind) : 'empty'}`, left = b ? has(b, b.pile ? 'Heap' : 'Bunker') : `${capital(v.model.name)}: ${some(v.load.length, v.load[0].kind)}${markets.list.some(m => markets.done(m) && inYard(markets.yard(m), truck.x, truck.z)) ? '. Get out here to sell it at the market' : ''}`, word = v.tipping || v.load.length ? 'Hold: tip' : null; if (noteFor > 0) { noteFor -= 1 / 60; tell(`<span class="info">${note}</span> <b>F</b> Get out`, 'Get out', word, note); return true; }
-    tell((v.tipping ? '<b>Let go</b> Stop tipping ' : `<b>Hold Space</b> Tip the ${many(v.load[0].kind)}${b ? ' into the bunker' : ''} `) + (v !== truck && !v.tipping ? `<b>Q</b> Unhitch the ${v.model.name} ` : '') + `<b>F</b> Get out <span class="info">${left}</span>`, 'Get out', word, left); return true;
+    const b = v.tipping ?? bunkers.above(v) ?? bunkers.behind(v), has = (o, what) => `${what}: ${o.n ? some(o.n, o.kind) : 'empty'}`, left = b ? has(b, b.pit ? 'Silo' : b.pile ? 'Heap' : 'Bunker') : `${capital(v.model.name)}: ${some(v.load.length, v.load[0].kind)}${markets.list.some(m => markets.done(m) && inYard(markets.yard(m), truck.x, truck.z)) ? '. Get out here to sell it at the market' : ''}`, word = v.tipping || v.load.length ? 'Hold: tip' : null; if (noteFor > 0) { noteFor -= 1 / 60; tell(`<span class="info">${note}</span> <b>F</b> Get out`, 'Get out', word, note); return true; }
+    tell((v.tipping ? '<b>Let go</b> Stop tipping ' : `<b>Hold Space</b> Tip the ${many(v.load[0].kind)}${b ? ` into the ${b.pit ? 'silo' : 'bunker'}` : ''} `) + (v !== truck && !v.tipping ? `<b>Q</b> Unhitch the ${v.model.name} ` : '') + `<b>F</b> Get out <span class="info">${left}</span>`, 'Get out', word, left); return true;
   }
   /** The sprayer with bitumen in it: it lays asphalt while Space is held, also while it drives. Gives whether it told what to do there. */
   function spraying() {
     if (!laying()) return false; const info = sprayText(chosen), still = Math.abs(truck.speed) < 0.5; if (noteFor > 0) { noteFor -= 1 / 60; tell(`<span class="info">${note}</span> <b>F</b> Get out`, 'Get out', 'Hold: spray', note); return true; }
-    tell((sprayers.on ? '<b>Let go</b> Stop ' : `<b>Hold Space</b> Lay asphalt on stone foundations <b>X</b> Stop work mode ${still ? '<b>Q</b> Unhitch the sprayer ' : ''}<b>F</b> Get out `) + `<span class="info">${info}</span>`, 'Get out', 'Hold: spray', info); return true;
+    tell((sprayers.on ? '<b>Let go</b> Stop ' : `<b>Hold Space</b> Lay asphalt <b>X</b> Stop work mode ${still ? '<b>Q</b> Unhitch the sprayer ' : ''}<b>F</b> Get out `) + `<span class="info">${info}</span>`, 'Get out', 'Hold: spray', info); return true;
   }
   /** The front loader, worked from the seat of a tractor. Gives whether it told what to do there. */
   function scooping(pressed, space) {
     const t = truck, { tool } = t, still = Math.abs(t.speed) < 0.4, tapped = coarse ? pressed : space, held = tipHeld(); if (t.pour && !held) loaders.stop(t);
     const now = still && !t.pour && !t.task ? loaders.seek(t) : null; if (tapped && now) { if (now.scoop) loaders.scoop(t, now.scoop); else if (held) { const no = loaders.tip(t, now); if (no) say(no); } }
     if (!now && !t.pour && !t.task) return false;
-    const { into, kit } = t.pour ?? now ?? {}, inside = tool.n ? `Bucket: ${some(tool.n, tool.kind)}` : 'Bucket: empty', b = now?.scoop ?? t.task?.scoop, info = into ? `${inside}. ${capital(kit.nameOf(into))}: ${loaders.inside(into).join(' of ')}` : b ? `${inside}. ${b.pile ? 'Heap' : 'Bunker'}: ${b.n ? some(b.n, b.kind) : 'empty'}` : inside, word = now?.scoop ? 'Scoop' : t.task ? null : 'Hold: tip';
+    const { into, kit } = t.pour ?? now ?? {}, inside = tool.n ? `Bucket: ${some(tool.n, tool.kind)}` : 'Bucket: empty', b = now?.scoop ?? t.task?.scoop, pit = now?.pit ?? (t.pour?.heap?.pit ? t.pour.heap : null), info = pit ? `${inside}. Silo: ${pit.n ? some(pit.n, pit.kind) : 'empty'}` : into ? `${inside}. ${capital(kit.nameOf(into))}: ${loaders.inside(into).join(' of ')}` : b ? `${inside}. ${b.pile ? 'Heap' : 'Bunker'}: ${b.n ? some(b.n, b.kind) : 'empty'}` : inside, word = now?.scoop ? 'Scoop' : t.task ? null : 'Hold: tip';
     if (noteFor > 0) { noteFor -= 1 / 60; tell(`<span class="info">${note}</span> <b>F</b> Get out`, 'Get out', word, note); return true; }
-    tell((t.task ? '' : t.pour ? '<b>Let go</b> Stop tipping ' : now.scoop ? `<b>Space</b> Scoop up the ${many(now.scoop.kind)} ` : now.no ? '' : `<b>Hold Space</b> Tip the ${many(tool.kind)} ${into ? `into the ${kit.nameOf(into)}` : 'on the ground'} `) + `<b>F</b> Get out <span class="info">${now?.no ? `${now.no}. ` : ''}${info}</span>`, 'Get out', now?.no ? null : word, now?.no ?? info); return true;
+    tell((t.task ? '' : t.pour ? '<b>Let go</b> Stop tipping ' : now.scoop ? `<b>Space</b> Scoop up the ${many(now.scoop.kind)} ` : now.no ? '' : `<b>Hold Space</b> Tip the ${many(tool.kind)} ${into ? `into the ${kit.nameOf(into)}` : pit ? 'into the silo' : 'on the ground'} `) + `<b>F</b> Get out <span class="info">${now?.no ? `${now.no}. ` : ''}${info}</span>`, 'Get out', now?.no ? null : word, now?.no ?? info); return true;
   }
   /** The log claw, the same way: one press takes logs or puts them down. Gives whether it told what to do there. */
   function clawing(pressed, space) {
@@ -402,7 +423,7 @@ function start(saved) {
   /** The vehicle that something would pour onto from a silo: [the kind of vehicles it is one of, the vehicle], or null. */
   const below = s => { for (const kit of [trucks, trailers, carts]) for (const c of kit.list) if (kit.done(c) && silos.over(s, kit, c)) return [kit, c]; return null; };
   /** Why a silo can't pour now, or null. at: what below() gave. */
-  const noPour = (s, at) => !s.n ? 'The silo is empty' : !at ? 'Park a truck, trailer or cart under the silo first' : at[0].fits(at[1], s.kind) ? null : at[0].refusal(at[1], s.kind);
+  const noPour = (s, at) => !s.n ? 'The silo is empty' : !at ? `Park a truck, trailer or cart under the ${s.long ? 'pipe' : 'silo'} first` : at[0].fits(at[1], s.kind) ? null : at[0].refusal(at[1], s.kind);
   let socketAt = null;      // the place for a tap on a well that is aimed at with iron in the hands
   let bareAt = null; const backGhost = ghostDisplay(false);      // the tanker whose back is aimed at with a screen in the hands, and how a screen would look there
   /** Shows where a screen could go on the closest tanker. */
@@ -522,12 +543,15 @@ function start(saved) {
     place: (x, z, turn, picked) => { const set = freshSet(), at = placeHome(plan, x, z, turn), under = mat ?? picked?.mat ?? undefined, bases = Array(missing(plan, x, z, turn)).fill(under ? 'stone base' : 'base'); houses.layHome(plan, mat, x, z, turn, set, under); for (const b of at.beds) beds.lay(b.x, b.z, b.turn, set);
       for (const r of at.racks) if (houses.has('wall', r.on.x, r.on.z, 0)?.type === 'wall') racks.lay({ ...r, set }); return `${mat ? 'Stone ' + plan.name.toLowerCase() : plan.name} for ${plan.hires === 1 ? '1 worker' : `${plan.hires} workers`}. Bring ${needsOfHome(plan, mat, BED, RACK, bases)}`; } }));
   /** The blueprints of a home that nothing was brought to yet, or null. */
-  const untouched = it => { const all = houses.whole(houses.list.includes(it) ? it : it.set && houses.list.find(p => p.set === it.set) || it), own = all && beds.list.filter(b => b.set === it.set), hung = all && racks.list.filter(r => r.set && r.set === it.set), machines = all && halls.list.filter(h => h.set && h.set === it.set), works = all && [silos, belts, markets, furnaces, power].flatMap(kit => kit.list.filter(s => s.set && s.set === it.set).map(s => [kit, s])); return all && !works.some(([, s]) => ['iron', 'beam', 'log', 'plank', 'stick', 'stone'].some(k => s[k] || s.have?.[k]) || s.have?.wire || s.have?.steel) && ![...own, ...hung].some(b => b.plank + b.stick) && !machines.some(h => h.plank + h.iron) ? { all, own, hung, machines, works } : null; };
+  const untouched = it => { const all = houses.whole(houses.list.includes(it) ? it : it.set && houses.list.find(p => p.set === it.set) || it), own = all && beds.list.filter(b => b.set === it.set), hung = all && racks.list.filter(r => r.set && r.set === it.set), machines = all && halls.list.filter(h => h.set && h.set === it.set), works = all && [silos, belts, markets, furnaces, power, troughs].flatMap(kit => kit.list.filter(s => s.set && s.set === it.set).map(s => [kit, s])); return all && !works.some(([, s]) => ['iron', 'beam', 'log', 'plank', 'stick', 'stone'].some(k => s[k] || s.have?.[k] || s.has?.[k]) || s.have?.wire || s.have?.steel) && ![...own, ...hung].some(b => b.plank + b.stick + (b.iron || 0)) && !machines.some(h => h.plank + h.iron) ? { all, own, hung, machines, works } : null; };
   /** Everything done by hand: picking up, putting down and building. Shelters can't be built any more, but those of older games still work. */
   /** The machines of a factory, each on 3 by 2 stone foundations, a refinery on 3 by 3. things: what lies and grows around a place. */
   const unitPlans = Object.values(UNITS).map(({ unit, name, tiles }) => ({ name, needs: `${UNIT.iron} iron bars, ${UNIT.plank} planks, ${tiles.length} stone foundations`, near: 4.6, ghost: () => halls.ghostUnit(unit), size: tiles.length < 9 ? [6, 4] : [6, 6], ahead: tiles.length < 9 ? -1 : 0, cell: 2, floor: true, sides: true, blockers: () => halls.blockers,
     check: (x, z, turn, things = [...lying(), ...bushes.near]) => halls.checkUnit(unit, x, z, turn, things, notForHall), place: (x, z, turn) => { halls.layUnit(unit, x, z, turn, freshSet()); say(`${name}: finish the stone foundations first, then bring ${UNIT.iron} iron bars and ${UNIT.plank} planks`); } }));
   /** What already stands on foundations that are there, also as a blueprint, or null. tiles: their middles. */
+  // An older warehouse gets its second ramp only where nothing else of the player's stands.
+  warehouses.crowded = (tiles, set) => belts.across(tiles.map(t => [t.x, t.z])) || !!taken(tiles) || tiles.some(t => notForHall(t.x, t.z) || houses.list.some(p => p.set !== set && p.type !== 'base' && p.type !== 'ramp' && Math.abs(p.x - t.x) < 1.05 && Math.abs(p.z - t.z) < 1.05));
+  warehouses.told = () => tellAll('There is no room for the second ramp of your warehouse. Clear 4 by 4 metres outside its other side wall');
   const taken = tiles => { for (const t of tiles) { const p = houses.has('base', t.x, t.z, 0), no = p && propped(p); if (no) return no; if (p && [beds, desks, tables, sawmills, wells, troughs].some(kit => kit.list.some(o => !o.y && (kit === tables ? tables.apart(o, t) < 0.95 : Math.max(Math.abs(o.x - t.x), Math.abs(o.z - t.z)) < 1.2)))) return 'Something is in the way'; } return null; };
   /** The mines, which can be placed from the build menu and on the map. */
   const minePlans = Object.keys(MINES).map(kind => ({ name: MINES[kind].name, needs: `${MINE.log} logs, ${MINE.plank} planks, ${MINE.stone} stones`, size: [4, 4], place: (x, z, turn) => { mines.lay(x, z, turn, kind); } })), pits = minePlans.map(plan => ({ ...plan, near: 3, ghost: ghostMine, size: [4, 4], check: (x, z, turn) => mines.check(x, z, turn, lying()) }));
@@ -578,11 +602,13 @@ function start(saved) {
     { name: 'Well', needs: `${WELL.stone} stones, ${WELL.log} logs, ${WELL.plank} planks`, near: 2, ghost: ghostWell, size: [2, 2], check: (x, z, turn) => wells.check(x, z, turn, lying()), place: (x, z, turn) => wells.lay(x, z, turn) },
     { name: 'Sawmill', needs: `${SAWMILL.log} logs, ${SAWMILL.stick} sticks, ${SAWMILL.stone} stones`, near: 2, ghost: ghostSawmill, size: [3, 2], check: (x, z, turn) => sawmills.check(x, z, turn, lying()), place: (x, z, turn) => sawmills.lay(x, z, turn) },
     { name: 'House', needs: 'walls, floors, roofs', plans: [{ name: 'Wood parts', title: 'House', needs: 'walls, floors, roofs', plans: houseParts }, { name: 'Stone parts', title: 'Stone house', needs: 'the same in stone', plans: stoneParts }, gatePlan] },
-    { name: 'Furniture', needs: 'racks, bed, desk', plans: [{ name: 'Tool rack', needs: `${RACK.plank} plank, ${RACK.stick} sticks`, once: true, near: 1.2, ghost: () => racks.ghost(), find: (camera, pos, yaw, quarters, spot) => racks.find(camera, pos, yaw, quarters, spot, lying()), place: found => racks.lay(found), anywhere: true },
+    { name: 'Furniture', needs: 'racks, bed, desk, table', plans: [{ name: 'Tool rack', needs: `${RACK.plank} plank, ${RACK.stick} sticks`, once: true, near: 1.2, ghost: () => racks.ghost(), find: (camera, pos, yaw, quarters, spot) => racks.find(camera, pos, yaw, quarters, spot, lying()), place: found => racks.lay(found), anywhere: true },
       { name: 'Bed', needs: `${BED.plank} planks, ${BED.stick} sticks, ${BED.wool} wool`, near: 1.5, ghost: ghostBed, size: [1, 2], check: (x, z, turn) => beds.check(x, z, turn, lying(), houses.list.filter(p => (p.type === 'door' || p.type === 'swing') && !p.level)), place: (x, z, turn) => beds.lay(x, z, turn) },
       { name: 'Office desk', needs: `${DESK.plank} planks, ${DESK.stick} sticks, ${DESK.wool} wool`, near: 1.8, storeys: true, ghost: ghostDesk, size: [2, 2], check: (x, z, turn, y) => desks.check(x, z, turn, lying(), houses.list.filter(p => p.type === 'door' || p.type === 'swing'), y), place: (x, z, turn, y) => desks.lay(x, z, turn, y) },
+      { name: 'Restaurant table', needs: `${FITTINGS.table.cost.plank} planks, ${FITTINGS.table.cost.stick} sticks`, near: 1.8, ghost: ghostDinner, size: [2, 2], check: (x, z, turn) => diners.check(x, z, turn, lying()), place: (x, z, turn) => { diners.lay('table', x, z, turn); return 'It has seats for 4 workers'; } },
       { name: 'Fuel rack', needs: `${FUEL_RACK.iron} iron bars, for 2 canisters`, once: true, near: 1.2, ghost: () => racks.ghost('fuel'), find: (camera, pos, yaw, quarters, spot) => racks.find(camera, pos, yaw, quarters, spot, lying(), 'fuel'), place: found => racks.lay({ ...found, fuel: true }), anywhere: true },
       { name: 'Hose rack', needs: `${HOSE_RACK.iron} iron bars, for 2 hoses`, once: true, near: 1.2, ghost: () => racks.ghost('hose'), find: (camera, pos, yaw, quarters, spot) => racks.find(camera, pos, yaw, quarters, spot, lying(), 'hose'), place: found => racks.lay({ ...found, hose: true }), anywhere: true },
+      { name: 'Parts rack', needs: `${PARTS_RACK.plank} planks, ${PARTS_RACK.iron} iron bars, for 3 vehicle parts`, once: true, near: 1.2, ghost: () => racks.ghost('part'), find: (camera, pos, yaw, quarters, spot) => racks.find(camera, pos, yaw, quarters, spot, lying(), 'part'), place: found => racks.lay({ ...found, spare: true }), anywhere: true },
       { name: 'Header rack', needs: `${HEAD_RACK.beam} beams, ${HEAD_RACK.iron} iron bars, for a forklift`, near: 2.6, ghost: () => ghostTrailer('headrack'), size: [4, 2], check: (x, z, turn) => (houses.ceiling(x, z, groundAt(x, z)) < 5 ? 'It is too high for this roof' : null) ?? trailers.check(x, z, turn, lying(), 'headrack'), place: (x, z, turn) => trailers.lay(x, z, turn, 'headrack') }] },
     { name: 'Industry', needs: 'mines, furnace, poles', plans: [
       ...pits.slice(0, 4),
@@ -602,19 +628,45 @@ function start(saved) {
   // From the map they can be far from the player, so what lies there is looked up around the place itself.
   const things = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 8), ...planting.list, ...fields.list, ...bushes.at(x, z)];
   const mapped = plan => ({ ...plan, zoom: 11, check: (x, z, turn) => plan.check(x, z, turn, things(x, z)) }), refinery = unitPlans.find(p => p.name === 'Refinery'), crafter = unitPlans.find(p => p.name === 'Electric crafter'), mill = unitPlans.find(p => p.name === 'Powder mill'); for (const plan of unitPlans) if (plan !== refinery && plan !== crafter && plan !== mill) mapPlans.push(mapped(plan));
-  const homes = []; mapPlans.push({ name: 'Homes', needs: 'for one or two workers, of wood or stone', plans: homes });
+  const homes = []; mapPlans.push({ name: 'Homes, restaurant, barn', needs: 'for workers and animals', plans: homes });
   for (const plan of [...homePlans(), ...homePlans('stone')]) {
     let at = null;
     homes.push({ ...plan, zoom: 11, check: (x, z, turn) => { at = { x, z, turn }; return plan.check(x, z, turn, things(x, z)); },
       blockers: () => { const { x, z, turn } = at, s = Math.sin(turn), c = Math.cos(turn), [w, l] = plan.size, own = o => [(o.x - x) * c - (o.z - z) * s, (o.x - x) * s + (o.z - z) * c]; return [...obstaclesNear(x, z), ...things(x, z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const [a, b] = own(o); return !o.house && Math.abs(a) < w / 2 + o.r && Math.abs(b) < l / 2 + o.r; }); } });
   }
-  // The silo is only placed here, together with the conveyor that climbs into it.
+  // A restaurant: the hall and its kitchen. The tables are in the build menu.
+  for (const mat of [undefined, 'stone']) {
+    let at = null; const near = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 9), ...planting.list, ...fields.list, ...bushes.at(x, z)], fitted = { ...DINER, beds: [0] }, needs = bases => `${needsOfHome(fitted, mat, FITTINGS.kitchen.cost, null, bases)}, ${FITTINGS.kitchen.cost.iron} iron bars`, name = mat ? 'Stone restaurant' : 'Restaurant';
+    homes.push({ name, needs: `${needs()}, ${tilesOfHome(DINER, 0, 0, 0).length} ${mat ? 'stone ' : ''}foundations`, size: DINER.size, cell: 2, floor: true, zoom: 12, draw: drawDiner, labels: [[0, 6, 'Way in'], [2, -6, 'Food']],
+      check: (x, z, turn) => { at = { x, z, turn }; const tiles = tilesOfHome(DINER, x, z, turn); if (belts.across(tiles.map(t => [t.x, t.z]))) return 'A conveyor is in the way'; let no = houses.checkHome(DINER, x, z, turn, near(x, z), mat, 'stone restaurant') ?? taken(tiles); if (!no) for (const t of tiles) if (no = builder.keep({ x: t.x, z: t.z, hw: 0.95, hl: 0.95 })) break; return no; },
+      blockers: () => [...obstaclesNear(at.x, at.z), ...near(at.x, at.z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const s = Math.sin(at.turn), c = Math.cos(at.turn), a = (o.x - at.x) * c - (o.z - at.z) * s, b = (o.x - at.x) * s + (o.z - at.z) * c; return !o.house && Math.abs(a) < 3 + o.r && Math.abs(b) < 5 + o.r; }),
+      ask: mat ? null : (x, z, turn) => askBase(missing(DINER, x, z, turn)),
+      place: (x, z, turn, picked) => { const set = freshSet(), under = mat ?? picked?.mat ?? undefined, bases = Array(missing(DINER, x, z, turn)).fill(under ? 'stone base' : 'base'); houses.layHome(DINER, mat, x, z, turn, set, under); diners.lay('kitchen', x, z, turn, set); return `${name} placed. Bring ${needs(bases)}. Tables are in B, Furniture`; } });
+  }
+  // The barn and the coop, see BARNS in houses.js, with their troughs.
+  for (const [kind, plan] of Object.entries(BARNS)) {
+    let at = null; const [w, l] = plan.size, dry = plan.parts.filter(([form]) => form !== 'base'), extra = {}; for (const [what] of plan.troughs) for (const [k, n] of Object.entries(TROUGHS[what].cost)) extra[k] = (extra[k] ?? 0) + n;
+    const needs = n => needsOfHome({ parts: dry, beds: [0], racks: [] }, undefined, extra, null, Array(n).fill('stone base')), near = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 12), ...planting.list, ...fields.list, ...bushes.at(x, z)];
+    const seen = o => { const s = Math.sin(at.turn), c = Math.cos(at.turn); return [(o.x - at.x) * c - (o.z - at.z) * s, (o.x - at.x) * s + (o.z - at.z) * c]; }, run = () => { const s = Math.round(Math.sin(at.turn)), c = Math.round(Math.cos(at.turn)); return plan.run.map(([a, b]) => ({ x: at.x + c * a + s * b, z: at.z - s * a + c * b })); };
+    const trees = () => { const [front, back, wide] = kind === 'barn' ? [3, 3, 2] : [1.5, 0, 3]; return obstaclesNear(at.x, at.z).filter(o => { if (!o.tree) return false; const [a, b] = seen(o); return Math.abs(a) < wide + o.r && b < l / 2 + front + o.r && (b > l / 2 - (kind === 'coop' ? 6 : 0) || back && b < -l / 2 && b > -l / 2 - back - o.r); }); };      // in the run, and in front of the gates
+    homes.push({ name: plan.name, needs: needs(plan.parts.length - dry.length), size: plan.size, cell: 2, floor: true, zoom: 12, draw: drawBarn(kind), labels: [[0, l / 2 + 1.6, kind === 'barn' ? 'Gates' : 'Fence gate'], ...(kind === 'barn' ? [[0, -l / 2 - 1.6, 'Gates']] : [])],
+      check: (x, z, turn) => {
+        at = { x, z, turn }; const tiles = tilesOfHome(plan, x, z, turn), out = run(), all = [...tiles, ...out]; if (belts.across(all.map(t => [t.x, t.z]))) return 'A conveyor is in the way';
+        if (out.some(t => houses.has('base', t.x, t.z, 0))) return 'The run has to be on grass'; if (out.some(t => [...obstaclesNear(t.x, t.z).filter(o => !o.house), ...near(x, z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].some(o => Math.abs(o.x - t.x) < 1 + o.r && Math.abs(o.z - t.z) < 1 + o.r))) return 'Something is in the way';
+        let no = houses.checkHome(plan, x, z, turn, near(x, z), 'stone', plan.name.toLowerCase()) ?? taken(tiles) ?? (trees().length ? 'A tree is in the way' : null); if (!no) for (const t of all) if (no = builder.keep({ x: t.x, z: t.z, hw: 0.95, hl: 0.95 })) break; return no;
+      },
+      blockers: () => [...obstaclesNear(at.x, at.z), ...near(at.x, at.z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const [a, b] = seen(o); return !o.house && Math.abs(a) < w / 2 + o.r && Math.abs(b) < l / 2 + o.r; }).concat(trees()),
+      place: (x, z, turn) => { const set = freshSet(), n = missing(plan, x, z, turn); houses.layHome(plan, 'stone', x, z, turn, set, 'stone'); barns.lay(kind, x, z, turn, set); return `${plan.name} placed. Bring ${needs(n)}`; } });
+  }
+  // The silo is only placed here, together with its foundations and the belt that leads into it.
   {
-    let at = null; const around = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 12), ...planting.list, ...fields.list, ...bushes.at(x, z)], all = needsOfBelt(7), beam = SILO.beam + all.beam, plank = SILO.plank + all.plank;
-    mapPlans.push({ name: 'Silo', needs: `${beam} beams, ${plank} planks, 7 stone foundations`, size: [4, 4], cell: 2, floor: true, zoom: 14, labels: [[-10, -0.5, 'Belts']], draw: drawRamp,
-      check: (x, z, turn) => { const lie = around(x, z); at = { x, z, turn }; return silos.check(x, z, turn, lie) ?? belts.noRamp(at, cells => builder.keep(cells), lie); },
-      blockers: () => { const s = Math.sin(at.turn), c = Math.cos(at.turn); return [...obstaclesNear(at.x, at.z).filter(o => !o.house), ...around(at.x, at.z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const a = (o.x - at.x) * c - (o.z - at.z) * s, b = (o.x - at.x) * s + (o.z - at.z) * c; return a > -8.6 - o.r && a < 2 + o.r && b > -2 - o.r && b < (a > -2 ? 2 : 0) + o.r; }); },
-      place: (x, z, turn) => { const set = freshSet(); silos.lay(x, z, turn, set); belts.layRamp({ x, z, turn }, set); return `Silo placed. Finish the stone foundations first, then bring ${beam} frame beams and ${plank} planks`; } });
+    let at = null; const around = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 12), ...planting.list, ...fields.list, ...bushes.at(x, z)], { beam, plank } = LONG;
+    const store = []; mapPlans.push({ name: 'Storage', needs: 'warehouse, silo, garages', plans: store });
+    store.push(warehousePlan()); store.push({ name: 'Silo', needs: `${beam} beams, ${plank} planks, 12 stone foundations`, size: [12, 4], cell: 2, floor: true, zoom: 14, labels: [[-4, 3.6, 'Unload'], [4, 3.6, 'Load'], [-0.5, -3.6, 'Belts']], draw: drawSilo,
+      check: (x, z, turn) => { const lie = around(x, z); at = { x, z, turn }; const tiles = tilesOf({ x, z, turn, long: true }); if (belts.across(tiles)) return 'A conveyor is in the way'; let no = silos.check(x, z, turn, lie, true); if (!no) for (const [a, b] of tiles) if (no = builder.keep({ x: a, z: b, hw: 0.95, hl: 0.95 })) break; return no; },
+      blockers: () => { const s = Math.sin(at.turn), c = Math.cos(at.turn); return [...obstaclesNear(at.x, at.z).filter(o => !o.house), ...around(at.x, at.z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const a = (o.x - at.x) * c - (o.z - at.z) * s, b = (o.x - at.x) * s + (o.z - at.z) * c; return Math.abs(a) < 6 + o.r && Math.abs(b) < 2 + o.r; }); },
+      place: (x, z, turn) => { const set = freshSet(); silos.lay(x, z, turn, set, true); belts.layHatch({ x, z, turn }); return `Silo placed. Finish the stone foundations first, then bring ${beam} frame beams and ${plank} planks`; } });
+    store.push(...garagePlans());
   }
   {
     let at = null; const around = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 12), ...planting.list, ...fields.list, ...bushes.at(x, z)], needs = `${MARKET.log} logs, ${MARKET.plank} planks and ${MARKET.stick} sticks`;
@@ -636,7 +688,7 @@ function start(saved) {
   }
   {
     const { beam, steel, iron, wire } = POWERED.pump.cost; let at = null; const [w, l] = HALF.map(n => n * 2);
-    mapPlans.push({ name: 'Power and oil', needs: 'generators, pump, refinery, mill', plans: energy });
+    mapPlans.push({ name: 'Power and oil', needs: 'generators, oil, gas station', plans: energy });
     energy.push({ name: 'Oil pump', needs: `${beam} beams, ${steel} steel, ${iron} iron, ${wire} wires`, size: [w, l], cell: 2, floor: true, zoom: 11, draw: drawPump, labels: [[HALF[0] - 1, HALF[1] + 0.8, 'Barrels']], check: (x, z, turn) => { at = { x, z, turn }; return power.check('pump', x, z, turn, things(x, z)); }, blockers: () => power.blockers(at.x, at.z, at.turn, things(at.x, at.z), 'pump'),
       place: (x, z, turn) => { power.lay('pump', x, z, turn, freshSet()); return `Oil pump placed. Finish the ${POWERED.pump.tiles.length} stone foundations first, then bring ${beam} frame beams, ${steel} steel bars, ${iron} iron bars and ${wire} copper wires`; } });
     energy.push(mapped(refinery));
@@ -647,6 +699,50 @@ function start(saved) {
       place: (x, z, turn) => { power.lay('fuelgen', x, z, turn, freshSet()); return `Fuel generator placed. Finish the stone foundation first, then bring a small engine, a medium fuel tank, ${wire} copper wires and ${plank} planks`; } });
   }
   energy.push(mapped(crafter), mapped(mill));
+  {
+    const { beam, steel, hose, screen } = POWERED.station.cost, around = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 12), ...planting.list, ...fields.list, ...bushes.at(x, z)]; let at = null;
+    // Trees where trucks drive into the lanes and out of them, and those that would grow through the roof.
+    const gates = () => { const s = Math.sin(at.turn), c = Math.cos(at.turn), all = new Set([-3, 3].flatMap(a => [-11, 3, 11].flatMap(b => obstaclesNear(at.x + c * a + s * b, at.z - s * a + c * b)))); return [...all].filter(o => { const dx = o.x - at.x, dz = o.z - at.z, a = dx * c - dz * s, b = Math.abs(dx * s + dz * c); return o.tree && (Math.abs(a) < 5 && b > 9 && b < 12.5 || Math.abs(a) < 6 && b <= 9); }); };
+    energy.push({ name: 'Gas station', needs: `${beam} beams, ${steel} steel, ${hose} hoses, ${screen} screens`, size: STATION_HALF.map(n => n * 2), cell: 2, floor: true, zoom: 13, draw: drawStation, labels: [[0, 10, 'Pumps'], [0, -10, 'Tank']],
+      check: (x, z, turn) => {
+        at = { x, z, turn }; const s = Math.round(Math.sin(turn)), c = Math.round(Math.cos(turn)), tiles = STATION_TILES.map(([a, b]) => [x + c * a + s * b, z - s * a + c * b]); if (belts.across(tiles)) return 'A conveyor is in the way';
+        let no = power.check('station', x, z, turn, around(x, z)) ?? (gates().length ? 'A tree is in the way' : null); if (!no) for (const [a, b] of tiles) if (no = builder.keep({ x: a, z: b, hw: 0.95, hl: 0.95 })) break; return no;
+      },
+      blockers: () => [...power.blockers(at.x, at.z, at.turn, around(at.x, at.z), 'station'), ...gates()],
+      place: (x, z, turn) => { power.lay('station', x, z, turn, freshSet()); return `Gas station placed. Finish the ${STATION_TILES.length} stone foundations first, then bring ${beam} frame beams, ${steel} steel bars, ${hose} hoses and ${screen} screens`; } });
+  }
+  /** The hall with an open front, where forklifts load what stands along it. On the map its middle is that of the hall with the ramp at its side. */
+  function warehousePlan() {
+    let at = null; const hall = (x, z, turn) => { const s = Math.round(Math.sin(turn)), c = Math.round(Math.cos(turn)); return { x: x + c + s, z: z - s + c, turn }; }, bases = tilesOfHome(HALL, 0, 0, 0).length, dry = HALL.parts.filter(([form]) => form !== 'base'), needs = n => needsOfHome({ ...HALL, parts: dry }, undefined, BED, RACK, Array(n).fill('stone base'));
+    const near = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 16), ...planting.list, ...fields.list, ...bushes.at(x, z)], seen = (o, { x, z, turn }) => { const s = Math.sin(turn), c = Math.cos(turn); return [(o.x - x) * c - (o.z - z) * s, (o.x - x) * s + (o.z - z) * c]; };
+    // Trees where trucks drive into the lane, or the forklift to its ramps.
+    const yard = w => [[-10, 6], [8, 6], [0, 6], [12, 0], [-14, 0]].flatMap(([a, b]) => { const s = Math.sin(w.turn), c = Math.cos(w.turn); return obstaclesNear(w.x + c * a + s * b, w.z - s * a + c * b); }).filter(o => { if (!o.tree) return false; const [a, b] = seen(o, w); return a > -15 && a < 13 && b > 4 && b < 8 + o.r || (a > 8 && a < 15 || a < -10 && a > -17) && Math.abs(b) < 2 + o.r; });
+    return { name: 'Warehouse', needs: needs(bases), size: HALL.size, cell: 2, floor: true, zoom: 13, draw: drawWarehouse, labels: [[0, 10, 'Trucks'], [11, -2, 'Ramp'], [-11, -2, 'Ramp']],
+      check: (x, z, turn) => { const w = at = hall(x, z, turn), tiles = tilesOfHome(HALL, w.x, w.z, turn); if (belts.across(tiles.map(t => [t.x, t.z]))) return 'A conveyor is in the way'; let no = houses.checkHome(HALL, w.x, w.z, turn, near(x, z), 'stone', 'warehouse') ?? taken(tiles) ?? (yard(w).length ? 'A tree is in the way of the trucks' : null); if (!no) for (const t of tiles) if (no = builder.keep({ x: t.x, z: t.z, hw: 0.95, hl: 0.95 })) break; return no; },
+      blockers: () => [...obstaclesNear(at.x, at.z), ...near(at.x, at.z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const [a, b] = seen(o, at); return !o.house && Math.abs(a + 1) < (Math.abs(b) < 2 + o.r ? 13 : 9) + o.r && b > HALL.back - o.r && b < 8 + o.r; }).concat(yard(at)),
+      place: (x, z, turn) => { const w = hall(x, z, turn), set = freshSet(), n = missing(HALL, w.x, w.z, turn); houses.layHome(HALL, 'stone', w.x, w.z, turn, set, 'stone'); warehouses.lay(w.x, w.z, turn, set); return `Warehouse placed. Bring ${needs(n)}`; } };
+  }
+  /** The garages, see GARAGES in houses.js. */
+  function garagePlans() {
+    return Object.entries(GARAGES).map(([kind, plan]) => {
+      let at = null; const dry = plan.parts.filter(([form]) => form !== 'base'), needs = n => needsOfHome({ parts: dry, beds: [], racks: plan.shelves }, undefined, BED, PARTS_RACK, Array(n).fill('stone base')), [w, l] = plan.size, wide = Math.max(...plan.lanes) + 2;
+      const near = (x, z) => [...items.loose.filter(o => Math.hypot(o.x - x, o.z - z) < 16), ...planting.list, ...fields.list, ...bushes.at(x, z)], seen = (o, { x, z, turn }) => { const s = Math.sin(turn), c = Math.cos(turn); return [(o.x - x) * c - (o.z - z) * s, (o.x - x) * s + (o.z - z) * c]; };
+      // Trees in front of the gates, where vehicles come out.
+      const yard = g => (plan.through ? [1, -1] : [1]).flatMap(e => plan.lanes.flatMap(a => { const b = e * (l / 2 + 2), s = Math.sin(g.turn), c = Math.cos(g.turn); return obstaclesNear(g.x + c * a + s * b, g.z - s * a + c * b); })).filter(o => { if (!o.tree) return false; const [a, b] = seen(o, g), out = plan.through ? Math.abs(b) : b; return Math.abs(a) < wide + o.r && out > l / 2 && out < l / 2 + 4 + o.r; });
+      return { name: plan.name, needs: needs(plan.parts.length - dry.length), size: plan.size, cell: 2, floor: true, zoom: kind === 'big' ? 13 : 12, draw: drawGarage(kind), labels: plan.through ? [[0, l / 2 + 3, 'Gates'], [0, -l / 2 - 3, 'Gates']] : [[0, l / 2 + 3, plan.lanes.length > 1 ? 'Gates' : 'Gate']],
+        check: (x, z, turn) => { at = { x, z, turn }; const tiles = tilesOfHome(plan, x, z, turn); if (belts.across(tiles.map(t => [t.x, t.z]))) return 'A conveyor is in the way'; let no = houses.checkHome(plan, x, z, turn, near(x, z), 'stone', 'garage') ?? taken(tiles) ?? (yard(at).length ? 'A tree is in the way of the gates' : null); if (!no) for (const t of tiles) if (no = builder.keep({ x: t.x, z: t.z, hw: 0.95, hl: 0.95 })) break; return no; },
+        blockers: () => [...obstaclesNear(at.x, at.z), ...near(at.x, at.z).map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => { const [a, b] = seen(o, at); return !o.house && Math.abs(a) < w / 2 + o.r && Math.abs(b) < l / 2 + o.r; }).concat(yard(at)),
+        place: (x, z, turn) => {
+          const set = freshSet(), n = missing(plan, x, z, turn), s = Math.round(Math.sin(turn)), c = Math.round(Math.cos(turn)); houses.layHome(plan, 'stone', x, z, turn, set, 'stone'); garages.lay(kind, x, z, turn, set);
+          // A shelf that would hang on a neighbour's window goes to the closest free wall, those behind the lane last.
+          const plain = ([a, b]) => houses.has('wall', x + c * a + s * b, z - s * a + c * b, 0)?.type === 'wall', spare = plan.shelves.map(([a, b]) => a + ',' + b), hung = plan.shelves.filter(plain);
+          const others = plan.parts.filter(([form, a, b, level]) => form === 'wall' && !level && (Math.abs(a) === w / 2 || b === -l / 2) && !spare.includes(a + ',' + b) && plain([a, b])).map(([, a, b]) => [a, b, a === -w / 2 ? Math.PI / 2 : a === w / 2 ? -Math.PI / 2 : 0]).sort((p, q) => (Math.abs(q[0]) - Math.abs(p[0])) || q[1] - p[1]);
+          hung.push(...others.slice(0, plan.shelves.length - hung.length));
+          for (const [a, b, q] of hung) { const wx = x + c * a + s * b, wz = z - s * a + c * b; if (houses.has('wall', wx, wz, 0)?.type === 'wall') racks.lay({ mount: 'wall', x: wx + Math.sin(turn + q) * 0.095, z: wz + Math.cos(turn + q) * 0.095, turn: turn + q, base: BASE, wall: [wx, wz, 0].join(), set, spare: true }); }
+          return `${plan.name} placed. Bring ${needs(n)}`;
+        } };
+    });
+  }
   function notForHall(x, z) { return markets.covers(x, z) ? 'Keep the parking area free' : halls.why(x, z) ?? power.area(x, z); }
   // Foundations can go on the parking area of a market.
   builder.keep = (cells, up) => (up ? null : fields.keep(cells)) ?? (builder.mode === 'place' && builder.plan?.base ? null : markets.keep(cells)) ?? halls.keep(cells, up) ?? power.keep(cells) ?? tower.keep(cells) ?? (up ? null : silos.keep(cells));
@@ -731,7 +827,35 @@ function start(saved) {
   // ---------- beds and workers ----------
   const workers = new Workers(scene, { beds, trailers, houses, halls, drop: (kind, at, n) => items.put({ kind, x: at.x + Math.sin(n * 2.4) * 0.35, z: at.z + Math.cos(n * 2.4) * 0.35, turn: n }), news: text => say(text), announce: text => tellAll(text) }), contracts = new Contracts(scene, workers);
   Object.assign(tower, { items, bunkers, power, standing: () => workers.jobs.standing(), say: text => tellAll(text) });
-  furnaces.halls = halls; workers.jobs = new Jobs(workers, { items, trees, mines, silos, bunkers, belts, sawmills, furnaces, planting, fields, troughs, wells, sheep, herds: [[sheep, 'wheat', 10], [chickens, 'corn', 10], [pigs, 'potato', 10], [horses, 'carrot', 14], [foals, 'carrot', 10]], clip: (s, from) => clip(s, from), reap: f => reapField(f), halls, grid: power, houses, racks, markets, tables, loads: [carts, trucks, trailers], sites: [houses, beds, desks, racks, tables, sawmills, mines, furnaces, wells, troughs, silos, bunkers, belts, power, halls, markets, carts, trucks, trailers, tower], bushes, pickBush: (b, from) => pickBerries(b, from), holeAt: at => holeAt(at, 0), news: text => say(text),
+  // ---------- the weather ----------
+  /** Whether something keeps the rain off a place. */
+  const roofed = (x, z, y = 0) => houses.ceiling(x, z, y) < 90 || y < 4 && power.under({ x, z }) || markets.list.some(m => markets.done(m) && Math.hypot(m.x - x, m.z - z) < 1.6);
+  const weather = new Weather(scene, saved.weather, minutes, { small: coarse, calm, covers: (x, z, far) => [...houses.covers(x, z, far), ...markets.list.filter(m => markets.done(m) && Math.hypot(m.x - x, m.z - z) < far).map(m => { const side = Math.abs(Math.sin(m.turn)) > 0.7; return { x0: m.x - (side ? 1 : 2), x1: m.x + (side ? 1 : 2), z0: m.z - (side ? 2 : 1), z1: m.z + (side ? 2 : 1), y: 2.2 }; })] });
+  /** What rain and storms did since the last time: it waters the fields, fills the water troughs, puts fires out and sends workers home. */
+  const POURS = { rain: 5, storm: 10 };      // litres an hour into each water trough
+  function soak() {
+    for (const { kind, from, to } of weather.since(minutes)) {
+      fields.rain(from, roofed); for (const t of troughs.list) if (t.kind === 'water' && troughs.done(t) && t.water < LITRES_IN && !roofed(t.x, t.z)) { const full = Math.floor(t.water); t.water = Math.min(LITRES_IN, t.water + POURS[kind] * (to - from) / 60); if (Math.floor(t.water) !== full) troughs.show(t); }
+    }
+    const e = weather.storm(minutes); if (!e) return; const close = fires.glows(player.pos.x, player.pos.z, 30); if (fires.drown(roofed) && close && !close.lit) say('The rain puts the campfire out'); workers.storm(minutes, e.to, p => roofed(p.x, p.z, p.y));
+  }
+  /** The picture beside the clock. */
+  const SKIES = { sun: ['Sunny', '<circle cx="12" cy="12" r="4.500" fill="#d98a1f" stroke="none"/><path d="M12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M5.300 18.700l2.100-2.100M16.600 7.400l2.100-2.100" stroke="#d98a1f"/>'], night: ['Clear', '<path d="M19 14.500A8 8 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500z" fill="#4d6a9c" stroke="none"/>'],
+    ...Object.fromEntries(Object.entries({ cloud: ['Clouds come up', ''], rain: ['Rain', '<path d="M8 17.500l-1.200 3.500M12.500 17.500l-1.200 3.500M17 17.500l-1.200 3.500" stroke="#2c7391"/>'], storm: ['Thunderstorm', '<path d="M13 13l-3.500 5h3l-1.500 4.500 4.500-6h-3l1.500-3.500z" fill="#d98a1f" stroke="none"/>'] }).map(([k, [name, more]]) => [k, [name, `<path d="M7 15.500a4 4 0 0 1-.3-8A5.500 5.500 0 0 1 17 6.500a4.500 4.500 0 0 1 .5 9z" fill="#7d868c" stroke="none"/>${more}`]])), fog: ['Fog', '<path d="M4 7.500h12M7 11.500h13M4 15.500h11M8 19.500h11" stroke="#7d868c"/>'] };
+  let skyShown = '', soaked = 0, patted = 0;
+  const skyNow = () => { const k = weather.now(minutes), h = minutes / 60 % 24; return k === 'sun' && (h < 6 || h >= 20) ? 'night' : k; };
+  function showSky() { const k = skyNow(); if (k === skyShown) return; skyShown = k; const [name, inside] = SKIES[k]; $('sky').innerHTML = inside; $('sky').setAttribute('aria-label', name); }
+  const forecast = () => { const day = Math.floor(minutes / 1440); return { now: SKIES[skyNow()][0].toLowerCase(), days: [['Today', weather.told(day, timeText)], ['Tomorrow', weather.told(day + 1, timeText)]] }; };
+  function callWeather(text) {
+    const kind = { sunny: 'sun', thunder: 'storm', thunderstorm: 'storm' }[text.trim().toLowerCase()] ?? text.trim().toLowerCase(); if (!kind) return `You can type: ${KINDS.map(k => `/weather ${k}`).join(', ')}. ${forecast().days.map(d => d.join(': ')).join('. ')}`; if (!KINDS.includes(kind)) return null;
+    const e = weather.call(kind, minutes); save(true); return kind === 'sun' ? 'Sunny for the rest of the day' : `${SKIES[kind][0]} until ${timeText(e.to)}`;
+  }
+  /** Once a frame. dt: 0 while the game stands still. */
+  function updateWeather(dt) {
+    const cab = !!truck?.driver && settings.firstPerson; weather.update(dt, minutes, camera.position, cab, Math.min(1, Math.max(0.12, Math.min(minutes / 60 % 24 - 5, 21 - minutes / 60 % 24) / 1.5)), thunder); slippery.wet = weather.wet; showSky(); if (!dt || !input.active || out) return;
+    if ((soaked -= dt) <= 0) { soaked = 1; soak(); } if ((patted -= dt) <= 0) { patted = 0.25; if (weather.wet > 0.01) patter(weather.wet * (cab ? 0.5 : houses.ceiling(player.pos.x, player.pos.z, player.pos.y) < 90 ? 0.35 : 1)); }
+  }
+  workers.diners = diners; furnaces.halls = halls; workers.jobs = new Jobs(workers, { piped: t => hoses.list.some(h => h.b.o?.pipe && barns.over(h.b.o, t)), items, trees, mines, silos, bunkers, belts, sawmills, furnaces, planting, fields, troughs, wells, sheep, herds: [[sheep, 'wheat', 10], [chickens, 'corn', 10], [pigs, 'potato', 10], [horses, 'carrot', 14], [foals, 'carrot', 10]], clip: (s, from) => clip(s, from), reap: f => reapField(f), halls, grid: power, houses, racks, markets, tables, loads: [carts, trucks, trailers], sites: [houses, beds, desks, diners, racks, tables, sawmills, mines, furnaces, wells, troughs, silos, bunkers, belts, power, halls, markets, carts, trucks, trailers, tower], bushes, pickBush: (b, from) => pickBerries(b, from), holeAt: at => holeAt(at, 0), news: text => say(text),
     finished: (kit, it) => { if (kit.done(it) && kit === houses) newHome(it); }, dust: (at, pos) => trees.spray({ x: at.x, y: 0.1, z: at.z }, pos, dirt), chips: (at, a, pos, kind) => trees.spray({ x: at.x + Math.sin(a) * 0.45, y: 0.5, z: at.z + Math.cos(a) * 0.45 }, pos, kind === 'sand' ? grit : stone) });
   workers.jobs.wary = b => bears.about(b, 40);
   /** What is said at a bed: who sleeps there, or whether someone could. */
@@ -798,13 +922,18 @@ function start(saved) {
         if (begun) return say(`${w.name} is doing overtime already, until ${until}`); if (!w.job) return say(`Give ${w.name} some work first`); if (tired) return say(`${w.name} did overtime the day before and can't do it ${when}`);
         workers.setOvertime(w, minutes, !on); contracts.wait = 0; say(on ? `No overtime for ${w.name} ${when}` : `${w.name} works until ${until} ${when}, for ${euro(EXTRA)} extra, and eats the next morning`); openWorker(w, evening, title); } });
       // Bringing coal and food to where they run out.
-      rows.push({ name: 'Supplier', needs: w.job !== 'supply' ? 'coal, food' : w.supplies ?? 'coal and food', stay: true, go: () => show(`${w.name}: supplier`, [null, ...Object.keys(SUPPLIES)].map(what => ({ name: what ? SUPPLIES[what].name : 'Coal and food', needs: w.job === 'supply' && w.supplies === what ? 'now' : what ? SUPPLIES[what].to : 'what is needed most', go: () => {
-        const wait = later('supply'); w.supplies = what; workers.order(w, 'supply'); contracts.wait = 0; say(`${w.name} ${doesOf(w)} from 9:00 to 17:00 for ${euro(PAY)} a day${wait}`); } }))) });
+      rows.push({ name: 'Supplier and cook', needs: w.job === 'cook' ? 'cook' : w.job !== 'supply' ? 'coal, food, cooking' : w.supplies ?? 'coal and food', stay: true, go: () => show(`${w.name}: supplier and cook`, [...[null, ...Object.keys(SUPPLIES)].map(what => ({ name: what ? SUPPLIES[what].name : 'Coal and food', needs: w.job === 'supply' && w.supplies === what ? 'now' : what ? SUPPLIES[what].to : 'what is needed most', go: () => {
+        const wait = later('supply'); w.supplies = what; workers.order(w, 'supply'); contracts.wait = 0; say(`${w.name} ${doesOf(w)} from 9:00 to 17:00 for ${euro(PAY)} a day${wait}`); } })), work('cook')]) });
     }
     show(w.coming ? `${w.name} is on the way` : title, rows, at);
   }
   // ---------- the office desk ----------
   // desk: { it, from, facing, w, at } while the player sits at one. from: where they stood. w: whose contract is open, or null at the list. at: the row in that list
+  /** What is said at a kitchen or a table of a restaurant. */
+  function dinerText(d) {
+    const r = d.kind === 'kitchen' ? d : diners.over(d); if (!r) return 'Restaurant table'; if (!r.open) return `${FITTINGS[d.kind].name}. The restaurant isn't finished`; const { n, raw } = diners.meals(r), seats = diners.seats(r), used = workers.list.filter(w => w.seat?.r === r).length;
+    return d.kind === 'kitchen' ? `Restaurant: ${r.plates} of ${PLATES} plates ready, ${n} ${n === 1 ? 'meal' : 'meals'} in all${raw ? `, and raw food for ${raw} more` : ''}` : `${used} of ${seats} seats taken`;
+  }
   let desk = null; const NOBODY = 'There are no contracts yet. A home from the build menu of the map brings a worker';
   function sitDown(it) {
     if (!workers.list.length) return say(NOBODY);
@@ -944,7 +1073,7 @@ function start(saved) {
       else { const kind = power.poled(from, post) || !items.has(k => k === 'wire') ? 'cable' : 'wire'; items.use(k => k === kind); power.join(from, post, kind); power.from = null; const h = [post, from].find(o => o.plan.unit || o.plan.pumps), no = h && power.lacks(h); const light = [from, post].find(o => o?.plan.light); say(!h ? light ? power.left(light) : 'Connected' : no ? `Connected, but ${no}` : `The ${power.nameOf(h)} has power now`); }
       power.show(null); player.hold(items.inHands);
     }
-    const now = power.from, name = post && power.nameOf(post), can = post && post !== now, again = now && can && power.between(now, post), no = now ? can && !again ? power.why(now, post, cable) : null : power.poled(post) && !cable ? ONLY : null, info = no ?? (now ? `${Math.round(Math.hypot(now.x - (can ? post : pos).x, now.z - (can ? post : pos).z))} of ${WIRE_REACH} m` : power.list.includes(post) ? power.left(post) : power.lacks(post) ? `No power, ${power.lacks(post)}` : 'It has power');
+    const now = power.from, name = post && power.nameOf(post), can = post && post !== now, again = now && can && power.between(now, post), no = now ? can && !again ? power.why(now, post, cable) : null : power.poled(post) && !cable ? ONLY : null, info = no ?? (now ? `${Math.round(Math.hypot(power.ground(now).x - (can ? power.ground(post) : pos).x, power.ground(now).z - (can ? power.ground(post) : pos).z))} of ${WIRE_REACH} m` : power.list.includes(post) ? power.left(post) : power.lacks(post) ? `No power, ${power.lacks(post)}` : 'It has power');
     const word = !items.has(isWire) || no || !post ? null : !now ? `Start the ${it} at the ${name}` : !can ? null : again ? `Take this ${again.kind} off` : `Connect the ${name}`; $('build').textContent = 'Build';
     if (noteFor > 0) tell(note, word && (now ? again ? 'Take off' : 'Connect' : 'Start'), now ? 'Let go' : 'Place', note);
     else tell((word ? `<b>Click</b> ${word} ` : now && !no ? '<b>Click</b> a pole, a machine or a generator ' : '') + (now ? '<b>Right click</b> Let go ' : '') + `<span class="info">${info}</span>`, word && (now ? again ? 'Take off' : 'Connect' : 'Start'), now ? 'Let go' : 'Place', info);
@@ -952,30 +1081,48 @@ function start(saved) {
   }
   /** Laying a hose, the same way: a click on a tap, a barrel, a vehicle or a fuel generator begins it, and a click on another one connects them. Without one in the hands: E takes off the one that is looked at. */
   function hosing(seen, on, does, other, takes) {
-    const isHose = k => k === 'hose', { pos } = player; if (!on || !input.active || out) { hoses.show(null); return false; }
-    if (!hoses.from && items.room('hose') && hoses.list.length) {
-      const at = hoses.aimed(pos, p => passes([p])); if (at && !hidden([at])) {
+    const isHose = k => k === 'hose', { pos } = player, gun = hoses.from?.type === 'nozzle'; if (gun && (out || items.next)) hoses.from = null; if (!on || !input.active || out) { hoses.show(null); return false; }      // gun: the hose of a pump of a gas station is in the hand
+    if (gun && hoses.from && (takes && !coarse || Math.hypot(hoses.where(hoses.from).x - pos.x, hoses.where(hoses.from).z - pos.z) > HOSE + 0.5)) { say(takes ? 'You put the hose back on the pump' : `The hose is ${HOSE} m long. It is back on the pump`); hoses.from = null; hoses.show(null); return true; }
+    if (!hoses.from && hoses.list.length) {
+      const at = hoses.aimed(pos, p => passes([p])); if (at && !hidden([at]) && (at.hose.a.type === 'nozzle' || items.room('hose'))) {
         unmark(); items.mark(null); chopping = false; wrecking = digging = mining = null; $('aim').classList.add('on'); $('build').textContent = 'Build'; hoses.show(null);
+        if (at.hose.a.type === 'nozzle') { const info = hoses.about(at.hose); if (takes) { turnTo(at); hoses.part(at.hose); player.land = 0.5; heldFor = 0; say('The hose is back on the pump'); return true; } if (noteFor > 0) tell(note, 'Put back', items.next ? 'Place' : null, note); else tell(`<b>E</b> Put the hose back <span class="info">${info}</span>`, 'Put back', items.next ? 'Place' : null, info); return true; }
         if (takes) { turnTo(at); hoses.part(at.hose); items.give('hose'); player.hold(items.inHands); player.land = 0.5; heldFor = 0; say('You took the hose off'); return true; }
         const info = hoses.about(at.hose); if (noteFor > 0) tell(note, 'Take off', items.next ? 'Place' : null, note); else tell(`<b>E</b> Take the hose off <span class="info">${info}</span>`, 'Take off', items.next ? 'Place' : null, info); return true;
       }
     }
-    if (!items.has(isHose)) { hoses.from = null; hoses.show(null); return false; }
+    if (!items.has(isHose) && !hoses.from) { hoses.show(null); return false; } if (!items.has(isHose) && hoses.from.type !== 'nozzle') { hoses.from = null; hoses.show(null); return false; }
     let end = null, least = Infinity; const { from } = hoses; for (const [e, points] of hoses.near(pos)) { const m = Math.min(miss(points, e.type === 'barrel' ? 0.25 : 0.4), e.type === 'out' ? miss(points.slice(0, 2), 0.4) - 0.2 : Infinity) - (e.type === 'barrel' ? 0.15 : e.type === 'pump' ? 0.3 : 0); if (m < least && !hidden(points)) { least = m; end = e; } }
     const own = from && end && from.o === end.o, to = end && !own ? end : null, old = from && to && hoses.between(from, to), why = from && to && !old ? hoses.why(from, to) : null, hand = { x: pos.x + Math.sin(player.facing) * 0.35, y: pos.y + 1.05, z: pos.z + Math.cos(player.facing) * 0.35 }, far = from ? Math.hypot(hoses.where(from).x - pos.x, hoses.where(from).z - pos.z) : 0;
     hoses.show(!from ? null : to ? hoses.plug(to, hoses.where(from)) : hand, to ? !why : far <= HOSE); if (!from && !end || other) return false;
     unmark(); items.mark(null); chopping = false; wrecking = digging = mining = null; $('aim').classList.toggle('on', !!end);
     if (does) {
       if (end) turnTo(hoses.where(end)); player.land = 0.5; heldFor = 0;
-      if (!end) say('Click a barrel, the fuel tank of a vehicle, a tanker, the tap of a well or a water trough, a fuel generator, or the tap of an oil pump, a refinery or a powder mill'); else if (!from) hoses.from = end; else if (own) { hoses.from = null; say('You let go of the hose'); } else if (old) say('There is a hose between them already'); else if (why) say(why);
-      else { items.use(isHose); const h = hoses.join(from, to); hoses.from = null; say(hoses.about(h).replace('Hose: ', 'Connected: ')); }
+      if (!end && hoses.from?.type === 'nozzle') say('Click the fuel tank of a vehicle, a fuel generator or a barrel'); else if (!end) say('Click a barrel, the fuel tank of a vehicle, a tanker, the tap of a well or a water trough, a fuel generator, or the tap of an oil pump, a refinery or a powder mill'); else if (!from) hoses.from = end; else if (own) { hoses.from = null; say('You let go of the hose'); } else if (old) say('There is a hose between them already'); else if (why) say(why);
+      else { if (from.type !== 'nozzle') items.use(isHose); const h = hoses.join(from, to); hoses.from = null; say(hoses.about(h).replace('Hose: ', 'Connected: ')); }
       hoses.show(null); player.hold(items.inHands); if (!hoses.from && !items.has(isHose)) return true;
     }
     const now = hoses.from, can = end && now?.o !== end.o, no = now && can ? hoses.between(now, end) ? 'There is a hose between them already' : hoses.why(now, end) : null, info = no ?? (now ? `${Math.round(Math.hypot(hoses.where(now).x - (can ? hoses.where(end) : pos).x, hoses.where(now).z - (can ? hoses.where(end) : pos).z))} of ${HOSE} m${can ? `. ${hoses.text(end)}` : ''}` : hoses.text(end));
     const word = no || !end ? null : !now ? `Start the hose at the ${hoses.nameOf(end)}` : can ? `Connect the ${hoses.nameOf(end)}` : null; $('build').textContent = 'Build';
     if (noteFor > 0) tell(note, word && (now ? 'Connect' : 'Start hose'), now ? 'Let go' : 'Place', note);
-    else tell((word ? `<b>Click</b> ${word} ` : now && !no ? '<b>Click</b> what it should go to ' : '') + (now ? '<b>Right click</b> Let go ' : '') + `<span class="info">${info}</span>`, word && (now ? 'Connect' : 'Start hose'), now ? 'Let go' : 'Place', info);
+    else tell((word ? `<b>Click</b> ${word} ` : now && !no ? now.type === 'nozzle' ? '<b>Click</b> a fuel tank ' : '<b>Click</b> what it should go to ' : '') + (now?.type === 'nozzle' ? '<b>E</b> Put it back ' : now ? '<b>Right click</b> Let go ' : '') + `<span class="info">${info}</span>`, word && (now ? 'Connect' : 'Start hose'), now ? 'Let go' : 'Place', info);
     return true;
+  }
+  /** At a gas station that is finished: a click takes the hose of a pump, or fills the canister or the barrel that is held. At the tank those are poured in. E switches its light. Gives whether that is all that can happen now. */
+  function atStation(o, does, takes) {
+    const { pos } = player, n = power.partOf(o, pos), hand = items.jug(() => true), cask = inHand(inBarrel) ? inBarrel(inHand(inBarrel)) : null; if (items.next && !hand && !cask) return false;
+    const busy = n > 0 && hoses.busy(o, n), fits = hand ? JUG - items.wear[hand] : cask && (!cask.n || cask.kind === 'fuel') ? (BARREL - cask.n) * LITRES : 0, holds = hand ? items.wear[hand] : cask?.kind === 'fuel' ? cask.n * LITRES : 0, what = hand ? 'canister' : 'barrel';
+    const act = !items.next ? n ? busy ? 'Put the hose back' : 'Take the hose' : null : n ? fits > 0.5 ? `Fill the ${what}` : null : holds ? 'Pour it in' : null, light = !items.next && power.ends(o).length > 0 && !(coarse && act);
+    unmark(); items.mark(null); chopping = false; wrecking = digging = mining = null; $('aim').classList.add('on'); $('build').textContent = 'Build';
+    if (act && does || busy && takes) {
+      turnTo(n ? hoses.power.spout(o, n) : { x: o.x, z: o.z }); player.land = 0.5; heldFor = 0;
+      if (!items.next) { if (busy) { const h = hoses.list.find(h => h.a.type === 'nozzle' && h.a.o === o && h.a.s === n); if (h) hoses.part(h); say('The hose is back on the pump'); } else if (o.fuel < 1) say('The tank is empty. Fill it from a tanker or a barrel first'); else { hoses.from = { type: 'nozzle', o, s: n }; say('Click the fuel tank of a vehicle with it'); } }
+      else if (n) { const m = hand ? Math.min(fits, Math.floor(o.fuel)) : Math.min(fits, Math.floor(o.fuel / LITRES) * LITRES); if (m < 1) say('The tank of the gas station is empty'); else { o.fuel = Math.max(0, o.fuel - Math.ceil(m)); if (hand) { items.wear[hand] = Math.min(JUG, items.wear[hand] + m); player.pour(); } else items.refill(barrelOf('fuel', cask.n + m / LITRES)); say(`${Math.round(m)} L filled in. ${capital(power.tankText(o))} left`); } }
+      else { const room = o.plan.most - o.fuel, m = hand ? Math.min(holds, room) : Math.min(holds, Math.floor(room / LITRES) * LITRES); if (m < 0.5) say('The tank of the gas station is full'); else { power.pourIn(o, m); if (hand) { items.wear[hand] -= m; player.pour(); } else items.refill(barrelOf('fuel', cask.n - m / LITRES)); say(`${Math.round(m)} L poured in. ${power.tankText(o)}`); } }
+      player.hold(items.inHands); return true;
+    }
+    if (light && takes) { power.lamps.flip(o); player.land = 0.5; return true; }
+    const info = power.left(o), turn = light ? o.off ? 'Turn the light on' : 'Turn the light off' : null; if (noteFor > 0) tell(note, act ?? turn, items.next ? 'Place' : null, note); else tell((act ? `<b>Click</b> ${act} ` : '') + (turn ? `<b>E</b> ${turn} ` : '') + (items.next ? '<b>Right click</b> Place ' : '') + `<span class="info">${info}</span>`, act ?? turn, items.next ? 'Place' : null, info); return true;
   }
   /** With shears in the hands a click cuts the wire or cable that is looked at. It falls down right there. Gives whether there is one. */
   function snipping(seen, on, does, other) {
@@ -1195,13 +1342,13 @@ function start(saved) {
   /** Whether the hands can do something with a thing that lies on something else. */
   const grabs = kind => { if (items.room(kind) || kind === 'backpack') return true; const { into, scoop, out } = packing(kind); return !!(into || scoop || out) || draws(kind); };
   /** Whether a canister in the hands can be filled from a thing: a barrel with fuel in it. */
-  /** The finished foundation at a place that has no asphalt yet, or null. */
-  const slabAt = at => { const p = at && player.pos.y < 1 && houses.has('base', Math.floor(at.x / 2) * 2 + 1, Math.floor(at.z / 2) * 2 + 1, 0); return p && houses.done(p) && !p.tar ? p : null; };
+  /** The finished foundation or floor at a place that has no asphalt yet, or null. */
+  const slabAt = at => { const p = at && houses.slabAt(at.x, at.z, player.pos.y + 0.35); return p && houses.done(p) && !p.tar ? p : null; };
   const draws = kind => !!kind && inBarrel(kind)?.kind === 'fuel' && !!items.jug(() => true), JUG = ITEMS.canister.water;
   /** Fills the canister that has room from a barrel: gives what the barrel is then, or null. Or from many tens of litres of a tanker, and gives how many are left. */
   function draw(kind, many) {
-    const hand = items.jug(n => n <= JUG - LITRES), n = many ?? inBarrel(kind).n; if (!hand) { say('The canister is full'); return null; }
-    const m = Math.min(n, Math.floor((JUG - items.wear[hand]) / LITRES)); items.wear[hand] += m * LITRES; player.land = 0.5; heldFor = 0; say(`Canister: ${items.wear[hand]} of ${JUG} L of fuel`); return kind ? barrelOf('fuel', n - m) : n - m;
+    const hand = items.jug(n => n < JUG - 0.5), n = many ?? inBarrel(kind).n; if (!hand) { say('The canister is full'); return null; }
+    const m = Math.min(n, Math.round((JUG - items.wear[hand]) / LITRES)); items.wear[hand] = n > m || items.wear[hand] + m * LITRES > JUG ? JUG : items.wear[hand] + m * LITRES; player.land = 0.5; heldFor = 0; say(`Canister: ${items.wear[hand]} of ${JUG} L of fuel`); return kind ? barrelOf('fuel', n - m) : n - m;
   }
   const crateText = kind => { const { kind: what, n } = inCrate(kind); return n ? `Crate: ${n} of ${some(crateRoom(what), what)}` : 'The crate is empty'; };
   /** Why the thing in the hands doesn't go in a crate that is looked at. */
@@ -1293,7 +1440,7 @@ function start(saved) {
       const gives = items.has(k => furnaces.takes(f, k)); offer('furnace', f, furnaces.points(f), 0.4, gives ? 0.4 : 0);
       for (const it of f.load) if (!gives && grabs(it.kind) && !(it.kind in MELTS && (heldFor < 0.8 || items.has(k => k in MELTS)))) small('top', { table: f, it, oven: true }, it, furnaces.pointsOf(f, it), thick(it.kind), 0.5);      // what is in the hands goes on it first, and right after that the ore on top is left alone
     }
-    for (const o of power.reach(pos)) offer('power', o, power.points(o), o.plan.burns ? 0.55 : 0.25, items.has(k => power.takes(o, k)) || o.plan.liquid && power.done(o) && (items.jug(n => n > 0) || inHand(k => inBarrel(k)?.kind === 'fuel')) ? 0.5 : 0);
+    for (const o of power.reach(pos)) offer('power', o, power.points(o), o.plan.burns ? 0.55 : o.plan.serves ? 0.4 : 0.25, items.has(k => power.takes(o, k)) || o.plan.liquid && power.done(o) && (items.jug(n => n > 0) || inHand(k => inBarrel(k)?.kind === 'fuel')) ? 0.5 : 0);
     for (const m of mines.reach(pos)) offer('mine', m, mines.points(m), 0.45, items.has(k => mines.takes(m, k)) ? 0.6 : 0);
     for (const m of mines.rocks(pos)) offer('ore', m, mines.rockPoints(m), 0.4, items.holds(mineTool(m.kind)) ? 0.4 : 0);
     for (const s of shelters.reach(pos)) offer('shelter', s, shelters.points(s), 0.4, items.has(k => shelters.takes(s, k)) ? 0.6 : 0);
@@ -1343,10 +1490,12 @@ function start(saved) {
     if (!items.holds('hammer')) for (const c of contracts.reach(pos)) offer('contract', c, contracts.points(c), 0.2, 0.15);
     for (const w of workers.reach(pos)) if (w.where === 'porch' || !input.pressing()) offer('worker', w, workers.points(w), 0.35, 0.1);
     for (const b of beds.reach(pos)) offer('bed', b, beds.points(b), 0.4, items.has(k => beds.takes(b, k)) ? 0.5 : 0.1);
+    for (const d of diners.reach(pos)) offer('diner', d, diners.points(d), 0.4, items.has(k => diners.takes(d, k)) ? 0.5 : 0.1);
     for (const d of desks.reach(pos)) offer('desk', d, desks.points(d), 0.4, items.has(k => desks.takes(d, k)) ? 0.5 : 0.1);
     for (const b of bunkers.reach(pos)) offer('bunker', b, bunkers.points(b), 0.35, items.has(k => bunkers.takes(b, k)) ? 0.5 : 0);
     for (const s of silos.reach(pos)) offer('silo', s, silos.points(s), silos.done(s) ? 0.2 : 0.4, items.has(k => silos.takes(s, k)) ? 0.5 : 0);
     if (inHand(k => k === 'screen')) for (const o of silos.slots(pos, false)) offer('slot', o, silos.slotPoints(o, true), 0.4, 0.45); else for (const o of silos.slots(pos, true)) if (passes(silos.slotPoints(o)) < 0.7) offer('display', o, silos.slotPoints(o), 0.3, 0.45);
+    if (items.has(isBulk)) for (const t of silos.pitsNear(pos)) offer('grate', t, silos.pitPoints(t), 0.45, 0.4);
     for (const s of silos.list) if (silos.atLever(s, pos)) offer('lever', s, silos.lever(s), 0.3, 0.25);
     for (const b of belts.reach(pos)) offer('belt', b, belts.points(b, pos), 0.35, items.has(k => belts.takes(b, k)) ? 0.5 : items.holds('hammer') && belts.done(b) ? 0 : -0.15);
     if (inHand(k => k === 'iron')) for (const o of [...wells.tapsNear(pos, false), ...troughs.tapsNear(pos, false)]) offer('socket', o, (o.kit ?? wells).tapPoints(o), 0.35, 0.5);
@@ -1451,7 +1600,7 @@ function start(saved) {
   function trigger() {
     if (!guns.ready) return; const hand = armed(), kind = items.held[hand], { mag, far, power } = gunOf(kind), { pos } = player;
     if (!(items.wear[hand] > 0)) {
-      if (!magFor(hand)) return say(isBoth(kind) ? `The ${nameOf(kind)} is empty. Look at a ${nameOf(mag)} and press ${coarse ? 'Load' : 'E'}` : `The ${nameOf(kind)} is empty. Take a ${nameOf(mag)} in your other hand`);
+      if (!magFor(hand)) return say(bag.spares(mag) ? `The ${nameOf(kind)} is empty. ${coarse ? 'Tap Reload' : 'Press R to reload'}` : isBoth(kind) ? `The ${nameOf(kind)} is empty. Look at a ${nameOf(mag)} and press ${coarse ? 'Load' : 'E'}` : `The ${nameOf(kind)} is empty. Take a ${nameOf(mag)} in your other hand`);
       items.wear[hand] = magOf(items.use(k => baseOf(k) === mag)).n; player.hold(items.inHands); guns.load(); player.land = 0.4; heldFor = 0; return;
     }
     items.wear[hand]--; heldFor = 0; bursting = isBoth(kind); const eye = camera.position, look = camera.getWorldDirection(eye.clone()), aim = arrows.ray(eye, look, settings.firstPerson ? 0.6 : Math.max(0.6, Math.hypot(pos.x - eye.x, pos.z - eye.z) + 0.3), far + 5).p; turnTo(aim);
@@ -1461,12 +1610,33 @@ function start(saved) {
     guns.shoot(muzzle, hit.p, kind);
     owls.startle(pos.x, pos.z); deer.startle(pos.x, pos.z); foxes.startle(pos.x, pos.z); wolves.shot(pos); if (hit.beast && [sheep, chickens, pigs, owls, deer, foxes, bears, wolves].some(k => k.list.includes(hit.beast.s))) hurt(hit.beast.s, power, 'gun'); else if (hit.met && !hit.beast) trees.spray({ x: hit.p.x, y: Math.max(0.05, hit.p.y), z: hit.p.z }, pos, grit);
   }
+  /** 1 and 2: the tools on the sides of the backpack on the back. */
+  function sideTool(p) { stopPlacing(); bursting = false; const no = bag.swap(p); if (no) return say(no); stabAt = tillAt = chopAt = wreckAt = digAt = mineAt = null; chopping = false; wrecking = digging = mining = null; player.hold(items.inHands); player.land = 0.5; heldFor = noteFor = 0; tell(null); }
+  /** The gun that R fills: one that isn't full, or any. */
+  const thirstyGun = () => { const all = ['R', 'L'].filter(h => isGun(items.held[h])); return all.find(h => items.wear[h] < gunOf(items.held[h]).holds) ?? all[0] ?? null; };
+  /** R: a magazine from the other hand or the backpack goes into the gun. Bullets that are left over stay in it. Gives whether a gun is held. */
+  function reloadGun() {
+    const h = thirstyGun(); if (!h) return false; stopPlacing(); const kind = items.held[h], { mag, holds } = gunOf(kind); if (items.wear[h] >= holds) { say(`The ${nameOf(kind)} is full`); return true; }
+    let any = false; if (magFor(h)) { const left = items.drain(items.use(k => baseOf(k) === mag)); any = true; if (left) items.give(left); }
+    if (bag.on && items.wear[h] < holds && bag.load(mag)) any = true; if (!any) { say(bag.on ? `No ${nameOf(mag)} in the backpack` : `You need a ${nameOf(mag)}`); return true; }
+    player.hold(items.inHands); guns.load(); player.land = 0.4; heldFor = noteFor = 0; tell(null); return true;
+  }
+  /** The keys for the backpack on the back, at the right. On a phone they are buttons. */
+  let beltShown = '';
+  function showBelt() {
+    const rows = []; if (input.active && !out && !truck?.driver && !carts.pulled && !horses.ridden && !desk && !lap.open && !cell.open && !builder.mode) {
+      if (bag.on) for (const p of [0, 1]) { const hand = bag.outOf(p), s = bag.packs[bag.id]?.find(s => s.p === p); if (s) rows.push([p + 1, nameOf(s.kind), '']); else if (hand) rows.push([p + 1, nameOf(items.held[hand]), 'on']); }
+      const h = thirstyGun(); if (h && items.wear[h] < gunOf(items.held[h]).holds) { const { mag } = gunOf(items.held[h]), n = bag.spares(mag) + (magFor(h) ? 1 : 0); if (n) rows.push(['R', `Reload (${n})`, '']); }
+    }
+    const text = rows.join('|'); if (text === beltShown) return; beltShown = text; $('belt').hidden = !rows.length;
+    $('belt').replaceChildren(...rows.map(([key, name, on]) => { const b = document.createElement('button'), k = document.createElement('b'); b.type = 'button'; b.tabIndex = -1; b.dataset.key = key; b.className = on; k.textContent = key; b.append(k, capital(name)); return b; }));
+  }
   let tillAt = null;      // where the hoe lands. On a field every click or press works one square, holding it does no more
   let chopAt = null, chopping = false, digAt = null, digging = null, mineAt = null, mining = null;      // digAt: where the shovel lands. digging: what is dug further while the button is held. mineAt and mining: the same for the pickaxe and a mine
   // ---------- taking finished things apart with the hammer ----------
   const BLOWS = 3, cracks = new WeakMap(); let wreckAt = null, wrecking = null;      // cracks: how many blows a thing has had. wreckAt: what the swing is for. wrecking: what is hit again while the button is held
   /** Why a foundation has to stay, or null: a machine stands on it. */
-  const propped = p => { if (desks.on(p)) return 'The office desk stands on it'; const h = p.type === 'base' && halls.over(p), f = p.type === 'base' && furnaces.list.some(f => Math.abs(f.x - p.x) < 1 && Math.abs(f.z - p.z) < 1); return h ? `The ${h.plan.machines[0].name} stands on it` : f ? 'The furnace stands on it' : p.type === 'base' && markets.on(p) ? 'The market stands on it' : p.type === 'base' && silos.on(p) ? 'The silo stands on it' : p.type === 'base' && power.on(p) ? `The ${power.nameOf(power.on(p))} stands on it` : p.type === 'base' && belts.on(p) ? 'The conveyor belt stands on it' : null; };
+  const propped = p => { if (desks.on(p)) return 'The office desk stands on it'; if (diners.on(p)) return 'Something of the restaurant stands on it'; const h = p.type === 'base' && halls.over(p), f = p.type === 'base' && furnaces.list.some(f => Math.abs(f.x - p.x) < 1 && Math.abs(f.z - p.z) < 1); return h ? `The ${h.plan.machines[0].name} stands on it` : f ? 'The furnace stands on it' : p.type === 'base' && markets.on(p) ? 'The market stands on it' : p.type === 'base' && silos.on(p) ? 'The silo stands on it' : p.type === 'base' && power.on(p) ? `The ${power.nameOf(power.on(p))} stands on it` : p.type === 'base' && belts.on(p) ? 'The conveyor belt stands on it' : null; };
   /** Why a finished thing can't be taken apart now, or null. withRacks: tool racks on it are no problem. */
   function holding({ kit, it }, withRacks) {
     if (it.riders?.length) return `Drive the ${it.riders[0].model.name} off it first`; if (it.onto && !withRacks) return `Take it off the ${it.onto.model.name} first`;
@@ -1486,7 +1656,7 @@ function start(saved) {
     if (it.jobs?.length) return 'Wait until the parts are ready';
     if (kit === halls && halls.busy(it) && !halls.dark(it)) return 'Wait until the parts are ready';
     if (kit === halls && halls.loaded(it)) return it.plan.unit ? `Take everything off the ground beside the ${it.plan.machines[0].name} first` : 'Take everything out of the factory first';
-    return it.load?.length ? kit === racks ? `Take the ${it.fuel ? 'canisters' : it.hose ? 'hoses' : 'tools'} off the rack first` : `Take everything off the ${wheeled(kit) ? kit.nameOf(it) : kit === markets ? 'tables' : kit === factories ? 'workbench' : kit === furnaces ? 'furnace' : 'table'} first` : null;
+    return it.load?.length ? kit === racks ? `Take the ${it.spare ? 'parts' : it.fuel ? 'canisters' : it.hose ? 'hoses' : 'tools'} off the rack first` : `Take everything off the ${wheeled(kit) ? kit.nameOf(it) : kit === markets ? 'tables' : kit === factories ? 'workbench' : kit === furnaces ? 'furnace' : 'table'} first` : null;
   }
   const unmark = () => { for (const kit of [carts, trucks, trailers, tables, furnaces, markets, factories, racks]) kit.mark(null); };
   /** The point of a thing that the crosshair is closest to. */
@@ -1606,14 +1776,24 @@ function start(saved) {
   let ghost = null, spot = null, twist = 0, pressed = false;      // pressed: whether the touch button is what shows the ghost
   const cells = gridLines();      // shown while a pallet or a crate goes on the ground
   function stopPlacing() { scene.remove(cells.mesh); if (ghost) scene.remove(ghost.object); ghost = spot = null; }
+  /** The floor or ground in the middle of the view, { x, y, z }, or null when there is none within sight. Floors that are too high up to reach, which are above the player's head, don't count. */
+  function floorSeen() {
+    camera.getWorldDirection(sight); const { x, y, z } = camera.position, feet = Math.max(0, player.pos.y); if (sight.y > -0.02) return null; let was = y;
+    for (let d = 0.04; d < 16; d += 0.04) {
+      const h = y + sight.y * d, px = x + sight.x * d, pz = z + sight.z * d, floor = groundAt(px, pz, was - 0.44); if (h <= floor && was >= floor - 0.05 && floor < feet + 1.75 && (px - player.pos.x) * sight.x + (pz - player.pos.z) * sight.z > 0) { const t = (floor - y) / sight.y; return { x: x + sight.x * t, y: floor, z: z + sight.z * t }; } was = h;
+    }
+    return null;
+  }
   function placing(cancel, held) {
     if (cancel || held === null || !items.next) { stopPlacing(); return tell(null); }
     const kind = items.next;
     if (ghost?.kind !== kind) { stopPlacing(); ghost = ghostItem(kind); scene.add(ghost.object); }
     const spotAt = from => lookSpot(camera, from, view.yaw, settings.firstPerson ? 0 : view.side, isBoth(kind) ? 1 : 0.6, 2.8), feet = Math.max(0, player.pos.y), raised = spotAt({ x: player.pos.x, y: feet + BASE, z: player.pos.z });
-    const at = Math.abs(groundAt(raised.x, raised.z, feet + BASE) - feet - BASE) < 0.08 ? raised : spotAt(player.pos);      // from the grass, what is looked at on foundations is closer than the ground behind them
+    // What is looked at can be on another floor than the player's, higher or lower: then the thing goes there. foot: how high that floor is.
+    const seen = floorSeen(), level = p => Math.abs(groundAt(p.x, p.z, seen.y) - seen.y) < 0.08, other = seen && Math.abs(seen.y - feet) > 0.08, close = other ? spotAt({ x: player.pos.x, y: seen.y, z: player.pos.z }) : null, off = other ? Math.hypot(seen.x - player.pos.x, seen.z - player.pos.z) : 0, there = !other ? null : level(close) ? close : off < 2.9 ? seen : null, foot = there ? seen.y : feet;
+    const at = there ?? (Math.abs(groundAt(raised.x, raised.z, feet + BASE) - feet - BASE) < 0.08 ? raised : spotAt(player.pos));      // from the grass, what is looked at on foundations is closer than the ground behind them
     around = null; const turn = (isLong(kind) ? -Math.PI / 2 - view.yaw : view.yaw) + twist, place = planting.spot(kind, at) ?? racks.spot(kind, camera, player.pos, r => !hidden(racks.points(r))) ?? carts.spot(kind, camera, player.pos, turn) ?? trucks.spot(kind, camera, player.pos, turn) ?? trailers.spot(kind, camera, player.pos, turn) ?? bunkers.spot(kind, camera, player.pos, turn) ?? halls.spot(kind, at, many, camera, player.pos, p => !hidden(p)) ?? factories.spot(kind, camera, player.pos, turn) ?? furnaces.spot(kind, camera, player.pos, turn) ?? tables.spot(kind, camera, player.pos, turn) ?? sawmills.spot(kind, camera, player.pos, turn) ?? markets.spot(kind, camera, player.pos, turn), top = place && houses.parted({ x: player.pos.x, y: player.pos.y + 1.5, z: player.pos.z }, { x: place.at.x, y: place.at.y ?? 0, z: place.at.z }) ? null : place;      // on a handcart, a table, a sawmill or a counter, or else on the ground. Not through a floor
-    spot = top ? { it: top.at, problem: top.problem, top } : isSnap(kind) ? items.snap(at.x, at.z, view.yaw + twist, Math.max(0, player.pos.y), camera, player.pos) : kind === 'beam' ? (({ x, z, turn: way }) => items.spot(x, z, way, Math.max(0, player.pos.y)))(beamCell(at.x, at.z, turn)) : items.spot(at.x, at.z, turn + (isPart(kind) && footOf(kind)[1] > 0.6 ? Math.PI / 2 : 0), Math.max(0, player.pos.y)); if (!top && isRowed(kind)) spot = items.load(camera, player.pos) ?? spot; if (!top && spot.problem && carts.list.some(c => Math.hypot(c.x - at.x, c.z - at.z) < (c.big ? 1.9 : 1.3) && carts.done(c))) spot.problem = 'Come closer to the cart'; if (!top && !spot.problem) spot.problem = isSnap(kind) ? halls.aside([{ ...spot.it, kind }], baseOf(kind) === 'crate' ? kind : null, true).problem : halls.meets({ ...spot.it, kind }) ? 'Something is in the way there' : null; ghost.show(spot.it, spot.problem ? BLOCKED : GHOST); if (spot.cell) { scene.add(cells.mesh); cells.show(spot.cell, spot.problem, Math.max(0, groundAt(spot.cell.x, spot.cell.z, player.pos.y))); } else scene.remove(cells.mesh); items.mark(null);
+    spot = top ? { it: top.at, problem: top.problem, top } : isSnap(kind) ? items.snap(at.x, at.z, view.yaw + twist, foot, camera, player.pos) : kind === 'beam' ? (({ x, z, turn: way }) => items.spot(x, z, way, foot))(beamCell(at.x, at.z, turn)) : items.spot(at.x, at.z, turn + (isPart(kind) && footOf(kind)[1] > 0.6 ? Math.PI / 2 : 0), foot); if (!top && isRowed(kind)) spot = items.load(camera, player.pos) ?? spot; if (!top && spot.problem && carts.list.some(c => Math.hypot(c.x - at.x, c.z - at.z) < (c.big ? 1.9 : 1.3) && carts.done(c))) spot.problem = 'Come closer to the cart'; if (!top && !spot.problem) spot.problem = isSnap(kind) ? halls.aside([{ ...spot.it, kind }], baseOf(kind) === 'crate' ? kind : null, true).problem : halls.meets({ ...spot.it, kind }) ? 'Something is in the way there' : null; ghost.show(spot.it, spot.problem ? BLOCKED : GHOST); if (spot.cell) { scene.add(cells.mesh); cells.show(spot.cell, spot.problem, Math.max(0, groundAt(spot.cell.x, spot.cell.z, foot))); } else scene.remove(cells.mesh); items.mark(null);
     if (held && settings.firstPerson && isBoth(kind)) player.hold({ R: null, L: null });      // a log in the arms would hide the ghost
     if (held) return tell((spot.problem ? `<span>${spot.problem}</span> ` : `<b>Let go</b> ${top?.on === planting ? 'Plant' : 'Place'} the ${nameOf(kind)} `) + '<b>Wheel</b> Turn <b>Click</b> Cancel', 'Cancel', 'Place', spot.problem ?? (top?.on === planting ? 'Let go to plant it' : 'Let go to place it'));
     if (spot.problem) say(spot.problem); else { turnTo(spot.it); if (spot.top) spot.top.on.put(spot.top.holder, items.pass(spot.top.it)); else { if (isSnap(kind)) { const { box } = halls.aside([{ ...spot.it, kind }], baseOf(kind) === 'crate' ? kind : null); if (box && box !== kind) items.refill(box); } items.letGo(spot.it, 0.12); } player.land = 0.5; heldFor = 0; player.hold(items.inHands); }
@@ -1623,19 +1803,27 @@ function start(saved) {
   let wayShown = '';
   /** The map stops the game while it is open, like the pause menu, but M gets the player straight back. */
   const map = new GameMap({ small: $('mini'), big: $('map'), onClose: () => closeMap(), builds: mapPlans, coarse, why: (cells, plan) => (plan.floor ? null : builder.uneven(cells, { y: 0 })) ?? mines.keep(cells) ?? builder.keep(cells),
-    lists: { wolves, tower, power, silos, bunkers, belts, markets, halls, factories, houses, mines, furnaces, sawmills, wells, troughs, fires, shelters, tables, trucks, trailers, carts, horses, foals, sheep, chickens, pigs, fields, mineNames: MINES },
+    lists: { warehouses, garages, barns, wolves, tower, power, silos, bunkers, belts, markets, halls, factories, houses, mines, furnaces, sawmills, wells, troughs, fires, shelters, tables, trucks, trailers, carts, horses, foals, sheep, chickens, pigs, fields, mineNames: MINES },
     me: () => { const own = truck?.driver ? truck : null, p = own?.pos ?? player.pos; return { x: p.x, z: p.z, facing: own ? own.heading : horses.ridden ? horses.ridden.turn : player.facing, yaw: view.yaw, riding: !!(own || horses.ridden), own: own ? trucks.nearest(p, true)?.cart : horses.ridden }; } });
   function openMap() {
     if (!input.active || paused || out || map.open) return;
     closePhone(); closeLap(); standUp(); if (builder.mode) builder.close(); if (coarse) input.release(); else input.cursor(true); map.show();
   }
   // ---------- the laptop ----------
-  const lap = new Laptop({ onClose: () => closeLap(), onBack: () => { if (crewMap.open) endCrew(); else if (builder.mode === 'menu') builder.back(); }, programs: [
-    { name: 'Contracts', icon: 'M5 2h10l4 4v16H5zM8 9v2h8V9zM8 13v2h8v-2zM8 17v2h5v-2z', go: () => lapContracts(), about: () => { const n = workers.list.length, due = workers.list.reduce((sum, w) => sum + (w.coming ? 0 : workers.due(w)), 0); return !n ? 'No workers yet' : due ? `You owe ${euro(due)}` : `${n} worker${n > 1 ? 's' : ''}`; } },
+  const lap = new Laptop({ onClose: () => closeLap(), onBack: () => { if (crewMap.open) { endCrew(); lapWorkers(1); } else if (skiesOpen) endSkies(); else if (builder.mode === 'menu') builder.back(); }, programs: [
+    { name: 'Workers', icon: 'M8 3a4 4 0 1 0 0 8a4 4 0 1 0 0-8zM1 21v-3a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v3zM16.500 5a3.200 3.200 0 1 0 0 6.400a3.200 3.200 0 1 0 0-6.400zM17 21v-3a7 7 0 0 0-1.500-4.400H18a5 5 0 0 1 5 5V21z', go: () => lapWorkers(), about: () => { const n = workers.list.length, due = workers.list.reduce((sum, w) => sum + (w.coming ? 0 : workers.due(w)), 0); return !n ? 'No workers yet' : due ? `You owe ${euro(due)}` : `${n} worker${n > 1 ? 's' : ''}`; } },
     { name: 'Build monument', icon: 'M12 1l4 6h-1v3h1v9h3v3H5v-3h3v-9h1V7H8zM11 12v4h2v-4z', go: () => lapTower(), about: () => { const t = tower.last; return !t ? 'Not started yet' : t.stage > 2 ? tower.list.length > 1 ? `${tower.list.length} finished` : 'Finished' : `Stage ${t.stage + 1} of 3, ${Math.floor(tower.part(t) * 100)}%`; } },
     { name: 'Bank', icon: 'M12 2l10 5v2H2V7zM4 10h3v8H4zM10.500 10h3v8h-3zM17 10h3v8h-3zM2 19h20v3H2z', go: () => lapBank(), about: () => loans.loan ? loans.loan.late ? `${euro(loans.loan.late)} late` : `You owe ${euro(loans.loan.left)}` : 'No loan' },
-    { name: 'Workers', icon: 'M12 1a7.500 7.500 0 0 1 7.500 7.500C19.500 14 12 23 12 23S4.500 14 4.500 8.500A7.500 7.500 0 0 1 12 1zM12 5.500a3 3 0 1 0 0 6a3 3 0 1 0 0-6z', go: () => lapCrew(), about: () => { const n = workers.list.filter(w => w.phone).length; return n ? `${n} on the map` : 'No phones given out'; } }
+    { name: 'Weather', icon: 'M7 18a5 5 0 0 1-.4-10A6.500 6.500 0 0 1 19 8.500 4.800 4.800 0 0 1 18.500 18zM7 20h2v3H7zM11.500 20h2v3h-2zM16 20h2v3h-2z', go: () => lapSkies(), about: () => capital(forecast().now) }
   ] });
+  // ---------- the weather on the laptop ----------
+  let skiesOpen = false, skiesText = '';
+  function lapSkies() { if (desk || !lap.open || crewMap.open || skiesOpen) return; skiesOpen = true; skiesText = ''; drawSkies(); lap.run($('skies')); }
+  function endSkies() { if (!skiesOpen) return; skiesOpen = false; lap.run(null); }
+  function drawSkies() {
+    const { now, days } = forecast(), all = [['Now', capital(now), skyNow()], ...days.map(([day, text], i) => [day, text, weather.first(Math.floor(minutes / 1440) + i)])], key = JSON.stringify(all); if (key === skiesText) return; skiesText = key;
+    $('skies').replaceChildren(...all.map(([day, text, kind]) => { const card = document.createElement('div'), head = document.createElement('h3'), about = document.createElement('p'); head.textContent = day; about.textContent = text; card.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${SKIES[kind][1]}</svg>`; card.append(head, about); return card; }));
+  }
   // ---------- where the workers are ----------
   const doingNow = w => capital(w.coming ? 'on the way' : workers.doing(w, minutes, many).replace(`${w.name} is `, '').replace(`${w.name} `, ''));
   const crewMap = new CrewMap(map, () => workers.sorted.filter(w => w.phone).map(w => ({ w, name: w.name, does: doingNow(w), x: w.body.pos.x, z: w.body.pos.z })));
@@ -1689,10 +1877,26 @@ function start(saved) {
     return { about: loan.late ? `${euro(loan.late)} late` : `owe ${euro(loan.left)}`, late: loan.late > 0, lines: [`You owe ${euro(loan.left)} for your ${euro(loan.size)} loan.`, `The bank takes ${euro(rate(loan.size))} every morning at 8:00. ${loans.mornings === 1 ? '1 morning is' : `${loans.mornings} mornings are`} left.`, ...(loan.late ? [`You are ${euro(loan.late)} late. Until you have caught up, the bank takes half of everything you sell.`] : [])],
       pays: [...(loan.late ? [{ name: `Pay what is late: ${euro(loan.late)}`, off: money < loan.late, go: () => payBank(true) }] : []), { name: `Pay it all back: ${euro(loans.price)}`, off: money < loans.price, go: () => payBank() }], small: `You have ${euro(money)}.${loans.price < loan.left ? ` Paying it all back now saves you ${euro(loan.left - loans.price)}.` : ''}` };
   }
-  /** The same contracts as at an office desk, in a window on the laptop. */
-  function lapContracts() {
+  /** The Workers program of the laptop: the same contracts as at an office desk, the map with everyone who has a phone, and who has a seat in a restaurant. at: the row that is marked. */
+  function lapWorkers(at = 0) {
     if (desk || !lap.open) return; if (!workers.list.length) return lap.say(NOBODY);
-    desk = { lap: true, w: null, at: 0 }; builder.seated = back => { if (back && !desk.w) standUp(); else openDesk(); }; noteFor = 0; $('plans').classList.add('beside', 'inside'); lap.run($('plans')); openDesk();
+    desk = { lap: true, crew: true, w: null, at: 0 }; noteFor = 0; $('plans').classList.add('beside', 'inside'); lap.run($('plans')); listCrew(at);
+  }
+  const crewKey = () => workers.list.map(w => [w.phone ? 1 : 0, w.seat ? 1 : 0, workers.due(w)].join()).join('|') + diners.kitchens.filter(r => r.open).length;
+  function listCrew(at = 0) {
+    desk.first = crewKey(); const all = workers.list, n = all.length, due = all.reduce((sum, w) => sum + (w.coming ? 0 : workers.due(w)), 0), phones = all.filter(w => w.phone).length, seated = all.filter(w => w.seat).length; if (!n) { standUp(); return lap.say(NOBODY); } desk.shown = ''; desk.seats = false; desk.w = null; builder.seated = back => { if (back) standUp(); else listCrew(at); };
+    const rows = [{ name: 'Contracts', needs: `${n}${due ? `, you owe ${euro(due)}` : ''}`, stay: true, go: () => { desk.first = null; desk.at = 0; noteFor = 0; builder.seated = back => { if (back && !desk.w) listCrew(0); else openDesk(); }; openDesk(); } },
+      { name: 'Map', needs: phones ? `${phones} with a phone` : 'nobody has a phone', off: !phones, stay: true, go: () => { if (!phones) return say('Only workers with a phone are on this map. Hand one of them a phone first'); standUp(); lapCrew(); } },
+      { name: 'Restaurant', needs: diners.kitchens.some(r => r.open) ? `${seated} of ${n} have a seat` : 'none yet', stay: true, go: () => { desk.first = null; desk.page = 0; noteFor = 0; listSeats(); } }];
+    builder.list('Workers', rows, i => { heldFor = 0; rows[i].go(); }); builder.mark(at);
+  }
+  const seatOf = w => w.coming ? 'on the way here' : w.seat ? 'has a seat' : w.far > 0 ? `too far, ${km(w.far)}` : w.far ? 'no free seat' : 'eats at home', seatsKey = () => JSON.stringify([desk?.page, workers.sorted.map(w => [w.name, seatOf(w)]), diners.kitchens.map(r => [r.open, diners.seats(r), r.open && diners.meals(r)])]);
+  /** Who can eat in a restaurant. */
+  function listSeats() {
+    builder.seated = back => { if (back) listCrew(2); else listSeats(); }; const at = builder.mode === 'menu' && desk.shown ? builder.chosen : 0, open = diners.kitchens.filter(r => r.open), all = workers.sorted, plain = (name, needs) => ({ name, needs, stay: true, go: () => {} });
+    const lines = [...open.map((r, i) => { const { n, raw } = diners.meals(r); return plain(open.length > 1 ? `Restaurant ${i + 1}` : 'Restaurant', `${all.filter(w => w.seat?.r === r).length} of ${diners.seats(r)} seats, ${n} meals${raw ? `, ${raw} to cook` : ''}`); }), ...all.map(w => plain(w.name, open.length > 1 && w.seat ? `restaurant ${open.indexOf(w.seat.r) + 1}` : seatOf(w)))];
+    const paged = lines.length > 10, pages = paged ? Math.ceil(lines.length / 9) : 1, page = desk.page = Math.min(desk.page ?? 0, pages - 1), rows = paged ? lines.slice(page * 9, page * 9 + 9) : lines; if (paged) rows.push({ name: 'Next page', needs: `${page + 1} of ${pages}`, stay: true, go: () => { desk.page = (page + 1) % pages; desk.shown = ''; listSeats(); } });
+    desk.shown = seatsKey(); desk.seats = true; builder.list(open.length ? 'Who eats in a restaurant' : 'No restaurant yet', rows, i => { heldFor = 0; rows[i].go(); }); builder.mark(Math.min(at, rows.length - 1)); if (open.length) { say(`A home may be up to ${WALKS} m away, and everyone needs a seat. A table has 4`); noteFor = 1e6; } else { say('It is on the build menu of the map, under Homes and restaurant'); noteFor = 1e6; }
   }
   /** Opens the one in the hand. That takes both hands. */
   function openLap() {
@@ -1700,7 +1904,7 @@ function start(saved) {
     stopPlacing(); if (coarse) input.release(); else input.cursor(true); player.vel.set(0, 0, 0); player.useLaptop(true); lap.show();
   }
   function closeLap() {
-    if (!lap.open) return; if (desk) standUp(); endCrew(); lap.hide(); player.useLaptop(false); heldFor = 0;
+    if (!lap.open) return; if (desk) standUp(); endCrew(); endSkies(); lap.hide(); player.useLaptop(false); heldFor = 0;
     for (const k of ['jump', 'use', 'hitch', 'tow', 'pick', 'view', 'build', 'remove']) input[k] = false; input.click = input.digit = input.zoom = 0;
     if (!coarse && input.active) input.cursor(false); canvas.focus({ preventScroll: true });
   }
@@ -1728,7 +1932,7 @@ function start(saved) {
     const fresh = letters().filter(({ m }) => !m.told); if (!fresh.length || fresh.every(({ m }) => minutes >= m.at && minutes - m.at < 1.5)) return; for (const { m } of fresh) m.told = true;
     chat.add(fresh.length > 1 ? `You got ${fresh.length} new messages` : 'You got a new message', 'game');      // what it says is only on the phone
   }
-  const cell = new Phone({ bank: () => bankPage(), light: () => torchOn, flash: () => { torchOn = !torchOn && !phoneSeat; }, mail: () => letters().map(({ w, m }) => ({ name: w.name, text: m.text, time: `${Math.floor(m.at / 1440) === Math.floor(minutes / 1440) ? '' : `Day ${Math.floor(m.at / 1440) + 1}, `}${timeText(m.at)}`, fresh: !m.seen })), read: () => { for (const { m } of letters()) m.seen = m.told = true; }, most: PHONES, count: phonesOwned, seated: () => phoneSeat, logOff: () => logOff(), away: to => closePhone(to), contacts: () => workers.sorted.filter(w => w.phone).map(w => ({ name: w.name, does: doingNow(w), due: w.coming ? 0 : workers.due(w), able: money >= (w.owed ? PAY : EXTRA), pay: () => payWorker(w) })), unlisted: () => workers.list.reduce((sum, w) => sum + (w.phone || w.coming ? 0 : workers.due(w)), 0), payAll: () => { for (const w of workers.sorted) if (w.phone && !w.coming && workers.due(w)) payWorker(w); }, euro });
+  const cell = new Phone({ weather: () => forecast(), bank: () => bankPage(), light: () => torchOn, flash: () => { torchOn = !torchOn && !phoneSeat; }, mail: () => letters().map(({ w, m }) => ({ name: w.name, text: m.text, time: `${Math.floor(m.at / 1440) === Math.floor(minutes / 1440) ? '' : `Day ${Math.floor(m.at / 1440) + 1}, `}${timeText(m.at)}`, fresh: !m.seen })), read: () => { for (const { m } of letters()) m.seen = m.told = true; }, most: PHONES, count: phonesOwned, seated: () => phoneSeat, logOff: () => logOff(), away: to => closePhone(to), contacts: () => workers.sorted.filter(w => w.phone).map(w => ({ name: w.name, does: doingNow(w), due: w.coming ? 0 : workers.due(w), able: money >= (w.owed ? PAY : EXTRA), pay: () => payWorker(w) })), unlisted: () => workers.list.reduce((sum, w) => sum + (w.phone || w.coming ? 0 : workers.due(w)), 0), payAll: () => { for (const w of workers.sorted) if (w.phone && !w.coming && workers.due(w)) payWorker(w); }, euro });
   const mounted = () => !!(truck?.driver || carts.pulled?.big || horses.ridden);
   /** T: a new phone in the hand becomes the player's, their own goes into the pocket, and with none in the hand the one from the pocket comes out. */
   function phoneKey() {
@@ -1818,6 +2022,40 @@ function start(saved) {
     }
     return `There is no room for a ${name} in front of you. Look at a more open place`;
   }
+  /** Gives a gun, loaded and in the hands, or a crate of magazines for each gun on the ground. */
+  const GIFTS = ['rifle', 'pistol', 'magazine'];
+  function gift(text) {
+    const kind = text.trim().toLowerCase().replace(/s$/, ''); if (!kind) return `You can type: ${GIFTS.map(k => `/give ${k}`).join(', ')}`; if (!GIFTS.includes(kind)) return null;
+    if (truck?.driver || carts.pulled || horses.ridden || desk) return `Get ${carts.pulled && !carts.pulled.big ? 'your hands free' : 'off or out'} first`;
+    const { x, y, z } = player.pos, open = [], ahead = view.yaw + Math.PI;
+    const tries = []; for (let far = 1.5; far < 9; far += 0.5) for (const aside of [0, 0.25, -0.25, 0.5, -0.5, 1.2, -1.2, 2, -2, 3]) tries.push([far + Math.abs(aside) * 4, far, aside]);      // what is in sight comes first
+    for (const [, far, aside] of tries.sort((a, b) => a[0] - b[0])) {
+      const at = { x: Math.round((x + Math.sin(ahead + aside) * far) * 2) / 2, z: Math.round((z + Math.cos(ahead + aside) * far) * 2) / 2 }; at.y = Math.max(0, groundAt(at.x, at.z, y));
+      if (open.length < 2 && Math.abs(at.y - y) < 0.6 && !houses.crosses({ x, y, z }, at) && !obstaclesNear(at.x, at.z).some(o => Math.hypot(o.x - at.x, o.z - at.z) < o.r + 0.45) && !items.loose.some(o => Math.hypot(o.x - at.x, o.z - at.z) < 0.9) && !open.some(o => Math.hypot(o.x - at.x, o.z - at.z) < 0.9)) open.push(at);
+    }
+    if (kind === 'magazine') {
+      if (open.length < 2) return 'There is no room for 2 crates here. Go to a more open place'; const mags = ['pistol', 'rifle'].map(k => gunOf(k).mag);
+      items.put(...mags.map((mag, i) => ({ kind: crateOf(mag, crateRoom(mag)), ...open[i], turn: 0 }))); save(true); return `2 crates are in front of you: ${crateRoom(mags[0])} pistol magazines and ${crateRoom(mags[1])} rifle magazines`;
+    }
+    const { holds } = gunOf(kind); if (items.room(kind)) { items.give(kind, x, z, holds); player.hold(items.inHands); save(true); return `You have a loaded ${kind}`; }
+    if (!open.length) return 'Empty your hands first'; items.put({ kind, ...open[0], turn: ahead, wear: holds }); save(true); return `Your hands are full. A loaded ${kind} lies in front of you`;
+  }
+  /** Finishes everything that is still a blueprint, without using anything up, or the monument. Engines, fuel tanks and hitches aren't part of a blueprint. */
+  function buildAll(text) {
+    const what = text.trim().toLowerCase(); if (what === 'monument') return buildTower(); if (what) return null;
+    const kits = workers.jobs.sites.filter(kit => kit !== tower), done = [], full = fires.list.filter(f => !fires.laid(f)); for (const kit of kits) kit.settle = () => {};      // one by one they would all be worked out anew each time
+    try {
+      for (let more = true; more;) { more = false; for (const kit of kits) for (const it of kit.list) { if (kit.done(it)) continue; let any = false; for (const kind of GOODS) for (let n = 0; n < 500 && !kit.done(it) && kit.takes(it, kind); n++) { kit.add(it, kind); any = true; } if (any) more = true; if (any && kit.done(it)) done.push([kit, it]); } }
+    } finally { for (const kit of kits) delete kit.settle; for (const kit of kits) kit.settle(); }
+    for (const f of full) { while (fires.takes(f, 'stone')) fires.add(f, 'stone'); while (!f.lit && !fires.ready(f)) fires.add(f, 'stick'); }
+    const n = done.length + full.length; if (!n) return tower.list.some(t => !tower.done(t)) ? 'Only the monument is still a blueprint. /build monument finishes it' : 'There are no blueprints'; seat(); for (const [kit, it] of done) if (kit === houses) newHome(it); save(true);
+    const left = kits.reduce((n, kit) => n + kit.list.filter(it => !kit.done(it)).length, 0); return `${n === 1 ? '1 blueprint is' : `${n} blueprints are`} finished${left ? `. ${left} can't be finished yet` : ''}`;
+  }
+  function buildTower() {
+    const t = tower.last; if (!t) return 'There is no monument yet. Choose its place with Build monument on a laptop'; if (tower.done(t)) return 'The monument is finished already';
+    tower.finish(t); const p = tower.own(t, player.pos), away = Math.round(Math.hypot(t.x - player.pos.x, t.z - player.pos.z)), dark = tower.dark(t); if (!truck && Math.max(Math.abs(p.x), Math.abs(p.z)) < 6.4) { const out = tower.at(t, 0, 8); player.stand(out.x, out.z, t.turn + Math.PI); } save(true);
+    return `The monument is finished, ${away} m from you. Fireworks start at 21:00${dark ? '. Its clock and light need a cable from a generator' : ''}`;
+  }
   const chat = new Chat($('chat'), {
     commands: {
       cash: { use: '/cash 500', run: rest => {
@@ -1830,7 +2068,10 @@ function start(saved) {
       health: { use: '/health 80%', run: rest => setNeed('health', rest) },
       fuel: { use: '/fuel 80%', run: setFuel },
       spawn: { use: '/spawn truck', run: spawn },
-      owls: { use: '/owls', run: () => { owls.marked = !owls.marked; return owls.marked ? 'Owls show through the trees' : 'Owls are hidden by the trees again'; } },
+      show: { use: '/show', run: show },
+      weather: { use: '/weather rain', run: callWeather },
+      give: { use: '/give rifle', run: gift },
+      build: { use: '/build or /build monument', run: buildAll },
     },
     onOpen: open => { if (coarse) { if (open) input.release(); } else input.cursor(open); if (!open) canvas.focus({ preventScroll: true }); },
   });
@@ -1851,20 +2092,23 @@ function start(saved) {
     const start = $('build'); start.hidden = !coarse || !input.active || !!builder.mode;
     if (cell.open) { start.hidden = true; return tell(null); }
     if (lap.open && desk?.bank && desk.shown !== bankKey()) listBank();
+    if (lap.open && desk?.crew && desk.first != null && desk.first !== crewKey()) listCrew(builder.chosen);
+    if (lap.open && desk?.crew && desk.seats && desk.shown && desk.shown !== seatsKey()) listSeats();
     if (lap.open && desk?.tower && tower.last && desk.shown && desk.shown !== tower.rows(tower.last).join('|') + tower.last.stage) listTower();
     if (lap.open && desk) { lap.update(); if (!input.active || out || !items.holds('laptop')) { closeLap(); return tell(null); } start.hidden = true; }
-    else if (lap.open) { if (choice.digit && !crewMap.open && lap.programs[choice.digit - 1]) { lap.programs[choice.digit - 1].go(); return tell(null); } if (wantsUse || !input.active || out || !items.holds('laptop')) closeLap(); else { lap.update(); start.hidden = true; if (crewMap.open && !crewMap.update(dt, input.move())) lapEmpty(); } return tell(null); }      // E closes it too
+    else if (lap.open) { if (choice.digit && !crewMap.open && !skiesOpen && lap.programs[choice.digit - 1]) { lap.programs[choice.digit - 1].go(); return tell(null); } if (wantsUse || !input.active || out || !items.holds('laptop')) closeLap(); else { lap.update(); if (skiesOpen) drawSkies(); start.hidden = true; if (crewMap.open && !crewMap.update(dt, input.move())) lapEmpty(); } return tell(null); }      // E closes it too
     if (desk && (builder.mode !== 'menu' || !input.active || out)) { const { it } = desk; standUp(); if (!it) start.hidden = true; return tell(null); }
     if (builder.mode) { if (input.active && !out) return building(wantsUse, coarse && tapped, wantsBuild, choice); builder.close(); }
     if (tapped && !coarse && !bag.on && items.holds('backpack') && input.active && !out && !chat.open) { tapped = false; stopPlacing(); wearPack(); return tell(null); }      // F puts it on first, wherever the player stands. The next F gets into the vehicle
     { const lies = packAt; packAt = null; if (input.takePack() && input.active && !out && !chat.open) { stopPlacing(); if (bag.on) unwearPack(); else if (items.holds('backpack')) wearPack(); else if (lies && packThere(lies)) shoulderPack(lies); return tell(null); } }
+    { const again = input.takeReload(), key = choice.digit; if (input.active && !out && !chat.open && pulled === null && !player.swinging) { if (key && key <= 2 && bag.on) { choice.digit = 0; return sideTool(key - 1); } if (again && reloadGun()) return; } }
     if (power.from && (choice.click === 2 || coarse && tapped)) { power.from = null; choice.click = 0; tapped = false; say('You let go of it'); }
     if (hoses.from && (choice.click === 2 || coarse && tapped)) { hoses.from = null; hoses.show(null); choice.click = 0; tapped = false; say('You let go of the hose'); }
     if (bursting && burst()) return;
     if (pulled !== null) return drawing(dt, choice.click === 2 || coarse && tapped);
     // A right click on something unfinished on the ground, or on a furnace, adds what is held to it, as E does.
     if (choice.click === 2 && !ghost && on && input.active && !out && items.next) {
-      const at = aimed(), raw = at.rack ?? at.site ?? at.table ?? at.stall ?? at.shop ?? at.mine ?? at.furnace ?? at.power ?? at.works ?? at.well ?? at.trough ?? at.silo ?? at.bunker ?? at.belt ?? at.bed ?? at.desk ?? at.hall ?? at.mill, its = at.power ? power : at.silo ? silos : at.bunker ? bunkers : at.belt ? belts : at.bed ? beds : at.desk ? desks : at.hall ? halls : at.well ? wells : at.trough ? troughs : at.furnace ? furnaces : at.works ? factories : at.rack ? racks : at.site ? kitOf(at.site) : at.table ? tables : at.stall || at.shop ? markets : at.mine ? mines : sawmills;
+      const at = aimed(), raw = at.rack ?? at.site ?? at.table ?? at.stall ?? at.shop ?? at.mine ?? at.furnace ?? at.power ?? at.works ?? at.well ?? at.trough ?? at.silo ?? at.bunker ?? at.belt ?? at.bed ?? at.desk ?? at.diner ?? at.hall ?? at.mill, its = at.diner ? diners : at.power ? power : at.silo ? silos : at.bunker ? bunkers : at.belt ? belts : at.bed ? beds : at.desk ? desks : at.hall ? halls : at.well ? wells : at.trough ? troughs : at.furnace ? furnaces : at.works ? factories : at.rack ? racks : at.site ? kitOf(at.site) : at.table ? tables : at.stall || at.shop ? markets : at.mine ? mines : sawmills;
       if (raw && (!its.done(raw) || at.furnace || at.power || raw === at.site) && items.has(k => its.takes(raw, k))) { wantsUse = true; choice.click = 0; }
     }
     planting.show(null);
@@ -1884,13 +2128,15 @@ function start(saved) {
     halls.mark(seen.bay && seen.bay.store !== null && !items.heavy ? seen.bay : null);
     if (seen.towing && kitOf(seen.towing.it) === trailers && (wantsTow || coarse && wantsUse && !tapped)) seen.cart = seen.towing.it; else if (seen.towing) return atHitch(seen.towing, wantsUse, tapped, wantsBuild);      // Q hitches a dolly also when its own hitch is what the player looks at
     if (seen.site && (seen.site.motorless || seen.site.tanksOff?.length || items.next === 'turbo') && choice.click === 1) wantsUse = true;      // the engine and the tank go in with a click too
+    if (hoses.from?.type === 'nozzle' && hosing(seen, on, coarse ? wantsUse : choice.click === 1, tapped || wantsBuild, wantsUse)) return;
     if (seen.nozzle) return atCan(seen.nozzle, wantsUse, tapped, wantsBuild, !coarse && choice.click === 1);
     if (seen.fueltank) return atTank(seen.fueltank, wantsUse, tapped, wantsBuild);
     if (seen.motor) return atMotor(seen.motor, wantsUse, tapped, wantsBuild);
     if ((seen.gauge || seen.bare) && !coarse && (wantsTow || tapped)) { seen.cart = seen.gauge ?? seen.bare; seen.gauge = seen.bare = null; }      // Q and F work on the tanker itself
     const { fire = null, bush = null, shroom = null, cart = null, shafts = null, cargo = null, item: target = null } = seen;
     if (wiring(seen, on, coarse ? wantsUse : choice.click === 1, !coarse && wantsUse || tapped)) return;
-    if (!(!hoses.from && ((seen.rack ?? seen.tool?.rack)?.hose && racks.done(seen.rack ?? seen.tool.rack)) && items.next === 'hose') && hosing(seen, on, coarse ? wantsUse : choice.click === 1, !coarse && wantsUse && items.has(k => k === 'hose') || tapped || wantsBuild, wantsUse)) return;
+    if (!(!hoses.from && ((seen.rack ?? seen.tool?.rack)?.hose && racks.done(seen.rack ?? seen.tool.rack)) && items.next === 'hose' || !hoses.from && seen.power && items.next === 'hose' && power.takes(seen.power, 'hose')) && hosing(seen, on, coarse ? wantsUse : choice.click === 1, !coarse && wantsUse && items.has(k => k === 'hose') || tapped || wantsBuild, wantsUse)) return;
+    if (seen.power?.plan.serves && power.done(seen.power) && !tapped && !wantsBuild && atStation(seen.power, coarse ? wantsUse : choice.click === 1, wantsUse)) return;
     if (snipping(seen, on, coarse ? wantsUse : choice.click === 1, !coarse && wantsUse || tapped || wantsBuild)) return;
     if (seen.lever) return atLever(seen.lever, wantsBuild);
     if (seen.worker && (choice.click === 1 || coarse && wantsUse) && inHand(k => k.endsWith('phone'))) { givePhone(seen.worker); if (coarse) return atWorker(seen.worker, false, false); }
@@ -1898,7 +2144,7 @@ function start(saved) {
     if (seen.contract) return atWorker(seen.contract.w, wantsUse, wantsBuild, seen.contract);
     if (seen.bay) return atHall(seen.bay, wantsUse, tapped, wantsBuild, choice.click === 1);
     const hall = seen.hall ?? null, pit = seen.mine ?? seen.ore ?? null, pick = !!seen.ore && items.holds(mineTool(seen.ore.kind));      // pit: a stone mine. pick: the crosshair is on its rock, with the pickaxe in hand
-    const bed = seen.bed ?? null, well = seen.well ?? null, trough = seen.trough ?? null, top = seen.top ?? null, tool = seen.tool ?? null, rack = seen.rack ?? tool?.rack ?? null, works = seen.works ?? (top?.works ? top.table : null), stall = seen.stall ?? seen.shop ?? (top?.stall ? top.table : null), buys = !!seen.shop || !!top?.stall && markets.bought(top.it), table = rack ?? seen.table ?? stall ?? top?.table ?? seen.part ?? seen.mill ?? seen.shelter ?? seen.site ?? seen.mine ?? seen.ore ?? seen.furnace ?? seen.power ?? works ?? well ?? trough ?? seen.tower ?? seen.silo ?? seen.bunker ?? seen.belt ?? bed ?? seen.desk ?? hall, oven = seen.furnace ?? (top?.oven ? top.table : null), silo = seen.silo ?? null, bunker = seen.bunker ?? null, kit = seen.power ? power : silo ? silos : bunker ? bunkers : seen.belt ? belts : bed ? beds : seen.desk ? desks : hall ? halls : oven ? furnaces : works ? factories : rack ? racks : stall ? markets : well ? wells : trough ? troughs : seen.tower ? tower : seen.part ? houses : seen.mill ? sawmills : seen.shelter ? shelters : seen.site ? kitOf(seen.site) : pit ? mines : tables, ready = table && kit.done(table);      // table: a crafting table, a sawmill, a shelter, a well, or an unfinished cart
+    const bed = seen.bed ?? null, well = seen.well ?? null, trough = seen.trough ?? null, top = seen.top ?? null, tool = seen.tool ?? null, rack = seen.rack ?? tool?.rack ?? null, works = seen.works ?? (top?.works ? top.table : null), stall = seen.stall ?? seen.shop ?? (top?.stall ? top.table : null), buys = !!seen.shop || !!top?.stall && markets.bought(top.it), table = rack ?? seen.table ?? stall ?? top?.table ?? seen.part ?? seen.mill ?? seen.shelter ?? seen.site ?? seen.mine ?? seen.ore ?? seen.furnace ?? seen.power ?? works ?? well ?? trough ?? seen.tower ?? seen.silo ?? seen.bunker ?? seen.belt ?? bed ?? seen.desk ?? seen.diner ?? hall, oven = seen.furnace ?? (top?.oven ? top.table : null), silo = seen.silo ?? null, bunker = seen.bunker ?? null, kit = seen.diner && table === seen.diner ? diners : seen.power ? power : silo ? silos : bunker ? bunkers : seen.belt ? belts : bed ? beds : seen.desk ? desks : hall ? halls : oven ? furnaces : works ? factories : rack ? racks : stall ? markets : well ? wells : trough ? troughs : seen.tower ? tower : seen.part ? houses : seen.mill ? sawmills : seen.shelter ? shelters : seen.site ? kitOf(seen.site) : pit ? mines : tables, ready = table && kit.done(table);      // table: a crafting table, a sawmill, a shelter, a well, or an unfinished cart
     const plot = seen.plot ?? null, gate = seen.gate ?? null, hatch = seen.hatch ?? null, door = seen.door ?? gate ?? hatch ?? (ready && ['leaf', 'swing', 'wicket'].includes(seen.part?.type) ? seen.part : null);
     const suits = kind => fire ? fires.takes(fire, kind) : !!table && kit.takes(table, kind);
     const here = cart ?? shafts ?? cargo?.cart ?? null; const hk = here && kitOf(here); carts.mark(cargo?.it ?? null); trucks.mark(cargo?.it ?? null); trailers.mark(cargo?.it ?? null); tables.mark(top?.it ?? null); furnaces.mark(top?.it ?? null); markets.mark(top?.it ?? null); factories.mark(top?.it ?? null); racks.mark(rack, tool?.it);      // here: the finished cart the crosshair is on
@@ -1941,7 +2187,7 @@ function start(saved) {
     if (wantsUse && plot) turnTo(plot);
     if (wantsUse && (fire ?? table ?? target ?? bush ?? shroom)) turnTo(fire ?? (rack ? racks.frame(rack) : hall ? pointOn({ kit: halls, it: hall }) : table) ?? target ?? bush ?? shroom);
     const home = (seen.part || seen.bed || rack?.set || hall?.set || (silo ?? stall ?? oven ?? seen.belt ?? seen.power)?.set) && !ready && (choice.remove || coarse && wantsBuild) ? untouched(table) : null;
-    if (home) { houses.removeAll(home.all); for (const b of home.own) beds.remove(b); for (const r of home.hung) racks.remove(r); for (const h of home.machines) halls.remove(h); for (const [k, s] of home.works) if (k.list.includes(s)) k.remove(s); player.land = 0.7; say('You took the blueprint away'); return tell(null); }
+    if (home) { houses.removeAll(barns.leave(garages.leave(home.all, table.set), table.set)); for (const b of home.own) beds.remove(b); for (const r of home.hung) racks.remove(r); for (const h of home.machines) halls.remove(h); for (const [k, s] of home.works) if (k.list.includes(s)) k.remove(s); player.land = 0.7; say('You took the blueprint away'); return tell(null); }
     else if (seen.part && !ready && (choice.remove || coarse && wantsBuild) && (propped(table) ?? houses.stuck(table, items.near))) { say(propped(table) ?? houses.stuck(table, items.near)); }
     else if (undo && seen.belt && table.one && !table.from && (choice.remove || (coarse && wantsBuild))) say('This conveyor belongs to the silo. Take the silo away instead');
     else if (undo && (choice.remove || (coarse && wantsBuild))) { const it = fire ?? table, at = seen.part || rack || hall ? pos : it; items.scatter(at.x, at.z, fire ? fires.remove(fire) : kit.remove(table), Math.max(0, pos.y)); player.land = 0.7; player.hold(items.inHands); return tell(null); }
@@ -1971,10 +2217,11 @@ function start(saved) {
     else if (seen.spout && wantsUse) { if (!items.room('iron')) say('Your hands are full'); else { (seen.spout.kit ?? wells).unmount(seen.spout); items.give('iron'); player.land = 0.5; heldFor = 0; say('You took the tap off and got the iron bar back'); } }
     else if (seen.bare && (wantsUse || !coarse && choice.click === 1)) { items.use(k => k === 'screen'); seen.bare.setGauge(true); turnTo(seen.bare.gaugePoints()[4]); bareAt = null; player.land = 0.5; heldFor = 0; }
     else if (seen.gauge && wantsUse) { if (!items.room('screen')) say('Your hands are full'); else { seen.gauge.setGauge(false); items.give('screen'); player.land = 0.5; heldFor = 0; } }
+    else if (seen.grate && (wantsUse || !coarse && choice.click === 1)) { const { s } = seen.grate, kind = items.has(isBulk); if (!silos.fits(s, kind)) say(silos.refusal(s)); else { let n = 0; do { items.use(k => k === kind); silos.put(s, kind); n++; } while (items.box?.n && items.box.kind === kind && silos.fits(s, kind)); player.hold(items.inHands); turnTo(seen.grate); player.land = 0.5; heldFor = 0; say(`${capital(some(n, kind))} went into the silo`); } }
     else if (seen.slot && (wantsUse || !coarse && choice.click === 1)) { items.use(k => k === 'screen'); silos.mount(seen.slot); turnTo(silos.slotPoints(seen.slot)[1]); slotAt = null; player.land = 0.5; heldFor = 0; }
     else if (seen.display && wantsUse) { if (!items.room('screen')) say('Your hands are full'); else { silos.unmount(seen.display); items.give('screen'); player.land = 0.5; heldFor = 0; } }
     else if (seen.pane && (coarse ? wantsUse : choice.click === 1)) { items.use(k => k === 'glass'); houses.glaze(seen.pane); turnTo(seen.pane); player.land = 0.5; heldFor = 0; say('The window has glass now'); }
-    else if (pitch && (coarse ? wantsUse : choice.click === 1)) { if (!pitch.mat) say('Asphalt goes on stone foundations'); else { const { n } = inBarrel(items.next); houses.tar(pitch); items.refill(barrelOf('bitumen', n - 1)); turnTo(pitch); player.land = 0.5; heldFor = 0; if (n === 1) say('The barrel is empty now'); } }
+    else if (pitch && (coarse ? wantsUse : choice.click === 1)) { if (!pitch.mat) say('Asphalt goes on stone foundations and stone floors'); else { const { n } = inBarrel(items.next); houses.tar(pitch); items.refill(barrelOf('bitumen', n - 1)); turnTo(pitch); player.land = 0.5; heldFor = 0; if (n === 1) say('The barrel is empty now'); } }
     else if (tapped && !coarse && seat && !crated.out) { if (climbIn(seat)) return tell(null); }
     else if (wantsUse && ready && pit) { if (!pick) say(pit.kind === 'sand' ? 'You need a shovel to dig the sand' : 'You need a pickaxe to break pieces off the rock'); }
     else if (wantsUse && crated.into) { items.release(); become(crated.into); player.land = 0.5; heldFor = 0; }
@@ -1982,7 +2229,7 @@ function start(saved) {
     else if ((tapped || wantsUse && items.needs(crated.out)) && crated.out) { become(unpacked(thing.kind)); items.give(crated.out); player.land = 0.5; heldFor = 0; }
     else if (wantsUse && thing && inCrate(thing.kind) && items.next && !items.room(thing.kind)) say(unfit(thing.kind));
     else if (wantsUse && tool) { items.give(racks.off(rack, tool.it), pos.x, pos.z, tool.it.wear); player.land = 0.5; heldFor = 0; }
-    else if (wantsUse && rack && ready) { if (hangs) { racks.hang(rack, items.pass()); player.land = 0.5; heldFor = 0; } }
+    else if (wantsUse && rack && ready) { if (hangs) { const at = rack.spare ? racks.spot(items.next, camera, pos) : null; racks.hang(rack, items.pass(), at?.holder === rack && !at.problem ? at.it.slot : undefined); player.land = 0.5; heldFor = 0; } }
     else if (wantsUse && top) { items.give((stall ? markets : works ? factories : oven ? furnaces : tables).off(top.table, top.it), pos.x, pos.z, top.it.wear); player.land = 0.6; heldFor = 0; }
     else if (ready && stall && (tapped || wantsUse && !top)) { if (buys) shop(stall); else trade(stall); return tell(null, null, 'Cancel'); }
     else if (ready && works && (tapped || wantsUse && !lays)) { assemble(works); return tell(null, null, 'Cancel'); }
@@ -2042,16 +2289,19 @@ function start(saved) {
     else if (wantsUse && seen.loaded && items.room('pallet')) say(LOADED);
     else if (wantsUse && cargo) { items.give(hk.off(cargo.cart, cargo.it), pos.x, pos.z, cargo.it.wear); turnTo(cargo.cart); player.land = 0.6; heldFor = 0; }
     else if (wantsUse && fire && fires.ready(fire)) { fires.light(fire); player.land = 0.7; }
-    else if (wantsUse && (fire || table) && items.has(suits)) { const isFitted = items.has(suits), fuelIn = isTank(isFitted) ? items.wear[['R', 'L'].find(h => items.held[h] === isFitted)] || 0 : 0, isMotor = kit === trucks && !!table?.done; if (fire) fires.add(fire, items.use(suits)); else kit.add(table, items.use(suits), isMotor && isTank(isFitted) ? table.tanksOff.reduce((a, b) => passes(table.fuelPoints(b)) < passes(table.fuelPoints(a)) ? b : a) : ready && seen.site ? table.seats.filter(i => !table.mounts(i)).sort((a, b) => passes(table.seatPoints(a)) - passes(table.seatPoints(b)))[0] : undefined, fuelIn); if (seen.tower) while (items.box?.n && kit.takes(table, items.box.kind)) kit.add(table, items.use(k => kit.takes(table, k))); if (fuelIn && kit === power && table.plan.liquid) { table.fuel = Math.min(table.plan.most, table.fuel + fuelIn); power.fill(table); } if (oven && ready) while (items.box?.n && kit.takes(table, items.box.kind)) kit.add(table, items.use(k => kit.takes(table, k))); if (seen.power) { while (items.box?.n && kit.takes(table, items.box.kind)) kit.add(table, items.use(k => kit.takes(table, k))); if (!ready && kit.done(table)) say(table.plan.burns ? `The generator is finished. ${table.plan.liquid ? 'Fill it with fuel' : 'Put coal in it'}, and connect it with wire` : `The ${table.plan.light ? 'light pole' : 'pole'} is finished. Click it with a cable in your hand`); } if (ready && seen.site) say(isTank(isFitted) ? `The ${nameOf(isFitted)} is on the ${kit.nameOf(table)}. ${trucks.tankText(table)}${table.motorless ? `. ${toAdd(table)}` : table.fuel ? '' : '. Fill it with a canister or a hose'}` : isEngine(isFitted) ? `The ${nameOf(isFitted)} is in the ${kit.nameOf(table)}${table.misses ? '. Now attach a fuel tank' : ''}` : isFitted === 'turbo' ? `The turbo is on the engine of the ${kit.nameOf(table)}` : `The hitch is on the ${kit.nameOf(table)}`); if (bed && beds.done(bed)) say('The bed is finished'); if (seen.desk && desks.done(table)) say('The desk is finished. Sit down to go through the contracts of your workers'); if (well && wells.done(well)) say('The well is finished. You can drink here'); if (trough && troughs.done(trough)) say(trough.kind === 'food' ? 'The feeding trough is finished. Put wheat, corn, potatoes or carrots in it' : 'The water trough is finished. Pour in a bucket of water, or put a tap on it with an iron bar'); if (bunker && bunkers.done(bunker)) say('The bunker is finished. Back a tipper up to its open side'); if (silo && silos.done(silo)) say('The silo is finished. Lay conveyors from a mine to it'); if (seen.belt && belts.done(table)) { if (belts.kinds(table).length && belts.runs(table)) say('The conveyor runs to the silo now'); else if (table.up) say('This conveyor is finished. Lay others from a mine to its foot'); } if (bed && beds.done(bed) && !bed.wool) say(bed.set && !bed.kept && !workers.homeOf(bed).problem ? 'The bed is finished. A worker can move in' : 'The bed is finished. You can sleep in it'); if (seen.part && houses.done(table)) { if (table.type === 'door' && !houses.has('door', table.x, table.z, table.level)) say('The door wall is finished. The door is a part of its own'); newHome(table); } if (hall && halls.done(hall)) say(`The ${hall.plan.name.toLowerCase()} is finished. ${hall.plan.unit ? `Put ${rawOf(hall.plan.machines[0])} on its input${hall.plan.machines[0].recipes[0].sip ? ` and ${hall.plan.machines[0].vat} in its tank` : ""}` : `Bring ${hall.plan.bring} to its bays`}`); if (!ready && (kit === trucks || kit === trailers) && table.done) say(`The ${kit.nameOf(table)} is finished${kit === trailers ? '. ' + table.model.from : table.misses ? '. ' + toAdd(table) : table.lacks ? '. To pull something it needs a hitch' : ''}`); player.land = 0.7; heldFor = 0; }
+    else if (wantsUse && (fire || table) && items.has(suits)) { const isFitted = items.has(suits), fuelIn = isTank(isFitted) ? items.wear[['R', 'L'].find(h => items.held[h] === isFitted)] || 0 : 0, isMotor = kit === trucks && !!table?.done; if (fire) fires.add(fire, items.use(suits)); else kit.add(table, items.use(suits), isMotor && isTank(isFitted) ? table.tanksOff.reduce((a, b) => passes(table.fuelPoints(b)) < passes(table.fuelPoints(a)) ? b : a) : ready && seen.site ? table.seats.filter(i => !table.mounts(i)).sort((a, b) => passes(table.seatPoints(a)) - passes(table.seatPoints(b)))[0] : undefined, fuelIn); if (seen.tower) while (items.box?.n && kit.takes(table, items.box.kind)) kit.add(table, items.use(k => kit.takes(table, k))); if (fuelIn && kit === power && table.plan.liquid) { table.fuel = Math.min(table.plan.most, table.fuel + fuelIn); power.fill(table); } if (oven && ready) while (items.box?.n && kit.takes(table, items.box.kind)) kit.add(table, items.use(k => kit.takes(table, k))); if (seen.power) { while (items.box?.n && kit.takes(table, items.box.kind)) kit.add(table, items.use(k => kit.takes(table, k))); if (!ready && kit.done(table)) say(table.plan.burns ? `The generator is finished. ${table.plan.liquid ? 'Fill it with fuel' : 'Put coal in it'}, and connect it with wire` : `The ${table.plan.light ? 'light pole' : 'pole'} is finished. Click it with a cable in your hand`); } if (ready && seen.site) say(isTank(isFitted) ? `The ${nameOf(isFitted)} is on the ${kit.nameOf(table)}. ${trucks.tankText(table)}${table.motorless ? `. ${toAdd(table)}` : table.fuel ? '' : '. Fill it with a canister or a hose'}` : isEngine(isFitted) ? `The ${nameOf(isFitted)} is in the ${kit.nameOf(table)}${table.misses ? '. Now attach a fuel tank' : ''}` : isFitted === 'turbo' ? `The turbo is on the engine of the ${kit.nameOf(table)}` : `The hitch is on the ${kit.nameOf(table)}`); if (bed && beds.done(bed)) say('The bed is finished'); if (seen.diner && diners.done(table)) say(table.kind === 'table' ? 'The table is finished. It has seats for 4 workers' : 'The kitchen is finished. Put food on the marked place by the back door'); if (seen.desk && desks.done(table)) say('The desk is finished. Sit down to go through the contracts of your workers'); if (well && wells.done(well)) say('The well is finished. You can drink here'); if (trough && troughs.done(trough)) say(trough.kind === 'food' ? 'The feeding trough is finished. Put wheat, corn, potatoes or carrots in it' : 'The water trough is finished. Pour in a bucket of water, or put a tap on it with an iron bar'); if (bunker && bunkers.done(bunker)) say('The bunker is finished. Back a tipper up to its open side'); if (silo && silos.done(silo)) say(silo.long ? 'The silo is finished. Tip loads onto its grate, or lay conveyors to its belt' : 'The silo is finished. Lay conveyors from a mine to it'); if (seen.belt && belts.done(table)) { if (belts.kinds(table).length && belts.runs(table)) say('The conveyor runs to the silo now'); else if (table.up) say('This conveyor is finished. Lay others from a mine to its foot'); } if (bed && beds.done(bed) && !bed.wool) say(bed.set && !bed.kept && !workers.homeOf(bed).problem ? 'The bed is finished. A worker can move in' : 'The bed is finished. You can sleep in it'); if (seen.part && houses.done(table)) { if (table.type === 'door' && !houses.has('door', table.x, table.z, table.level)) say('The door wall is finished. The door is a part of its own'); newHome(table); } if (hall && halls.done(hall)) say(`The ${hall.plan.name.toLowerCase()} is finished. ${hall.plan.unit ? `Put ${rawOf(hall.plan.machines[0])} on its input${hall.plan.machines[0].recipes[0].sip ? ` and ${hall.plan.machines[0].vat} in its tank` : ""}` : `Bring ${hall.plan.bring} to its bays`}`); if (!ready && (kit === trucks || kit === trailers) && table.done) say(`The ${kit.nameOf(table)} is finished${kit === trailers ? '. ' + table.model.from : table.misses ? '. ' + toAdd(table) : table.lacks ? '. To pull something it needs a hitch' : ''}`); player.land = 0.7; heldFor = 0; }
     else if (wantsUse && ready && seen.site) { if (items.next === 'turbo') say('A turbo goes on an engine. Put one in first'); }
     else if (wantsUse && ready && bunker) { if (!bunker.n) say('The bunker is empty'); else if (boxes(bunker)) { const { kind } = bunker; while (bunker.n && packed(items.next, kind)) { items.refill(packed(items.next, kind)); bunkers.take(bunker); } player.hold(items.inHands); player.land = 0.5; heldFor = 0; } else if (!items.room(bunker.kind)) say('Your hands are full'); else { items.give(bunkers.take(bunker)); player.land = 0.5; heldFor = 0; } }
     else if (wantsUse && ready && silo) { if (!silo.n) say('The silo is empty'); else if (!items.room(silo.kind)) say('Your hands are full'); else { items.give(silos.take(silo)); player.land = 0.5; heldFor = 0; } }
     else if (wantsUse && ready && seen.belt) { /* it runs by itself */ }
-    else if (wantsUse && ready && seen.power?.plan.light) { power.lamps.flip(table); player.land = 0.5; }
+    else if (wantsUse && ready && seen.power?.plan.light && (seen.power.plan.post || power.ends(seen.power).length)) { power.lamps.flip(table); player.land = 0.5; }
     else if (wantsUse && ready && seen.power) say(power.left(table));
     else if (wantsUse && ready && oven) say(furnaces.left(oven));
     else if (wantsUse && ready && seen.shelter) { if (canSleep()) { sleep(table); return tell(null); } say(LATER); }
     else if (wantsUse && ready && bed) { useBed(bed); return tell(null, null, builder.mode === 'menu' ? 'Cancel' : null); }
+    else if (wantsUse && ready && seen.diner) {
+      if (seen.diner.kind === 'kitchen' && seen.diner.plates) { if (needs.food > 9.5) say('You are not hungry'); else { seen.diner.plates--; diners.serve(seen.diner); needs.eat(MEALS.cooked); player.land = 0.5; heldFor = 0; say('You ate a plate of food'); } } else say(dinerText(seen.diner));
+    }
     else if (wantsUse && ready && seen.desk) { sitDown(table); return tell(null, null, desk ? 'Get up' : null); }
     else if (tapped && ready && bed && free(bed)) giveBed(bed);
     else if (wantsUse && door) { const no = gate ? gate.turnGate(pos) : hatch ? hatch.owner.turnHood() : houses.turnDoor(door, pos, [...items.near, ...sheep.list, ...chickens.list, ...pigs.list, ...foals.list, ...horses.list.filter(h => !h.cart)]); if (gate) kitOf(gate).settle(); if (no) say(no); else if (door.open && !gate && !hatch) turnTo(door); heldFor = 0; }
@@ -2097,7 +2347,7 @@ function start(saved) {
     const hook = last ? 'Place' : here ? hk === trailers ? tows : hk === trucks ? 'Drive' : here.big ? here.horse ? 'Drive' : null : 'Pull' : (top || lays) && !oven ? stall ? buys ? 'Buy' : 'Sell' : works ? 'Parts' : 'Craft' : ready && seen.mill && table.job ? 'Choose' : null;
     const what = load => [...new Set(load.map(it => it.kind))].map(k => some(load.filter(it => it.kind === k).length, k)).join(', ');
     const digWord = !plot || deeper ? 'Dig' : planting.isYoung(plot) ? 'Dig up' : 'Fill in';
-    const work = taken ? taken.replace('Fill the ', 'Fill ') : fills || jug ? 'Fill up' : top || tool ? 'Pick up' : rack && ready ? hangs ? rack.fuel ? 'Put on' : 'Hang up' : null : (oven || seen.power) && ready ? items.has(suits) ? give in MELTS ? 'Put on' : 'Put in' : null : door ? door.open ? 'Close' : 'Open' : seen.part || ready && seen.belt ? null : ready && bunker && boxes(bunker) ? 'Fill' : ready && (silo ?? bunker) ? (silo ?? bunker).n && items.room((silo ?? bunker).kind) ? 'Take out' : null : ready && pit ? pick && pit.stock ? 'Mine' : null : ready && well ? dips || scoops || corks ? 'Fill' : 'Drink' : ready && bed ? give ? 'Add' : !workers.of(bed) && canSleep() ? 'Sleep' : null : ready && seen.desk ? 'Sit down' : ready && !seen.shelter ? seen.mill ? feeds ? 'Put on' : table.job ? 'Turn' : 'Choose' : works ? lays ? 'Put on' : 'Parts' : stall ? buys ? 'Buy' : 'Sell' : 'Craft' : !table && wood || shrub && !ripe ? 'Chop' : seed ? 'Plant' : (pours || empty) && plot ? 'Water' : digs && !target ? digWord : null;
+    const work = taken ? taken.replace('Fill the ', 'Fill ') : fills || jug ? 'Fill up' : top || tool ? 'Pick up' : rack && ready ? hangs ? rack.fuel || rack.spare ? 'Put on' : 'Hang up' : null : (oven || seen.power) && ready ? items.has(suits) ? give in MELTS ? 'Put on' : 'Put in' : null : door ? door.open ? 'Close' : 'Open' : seen.part || ready && seen.belt ? null : ready && bunker && boxes(bunker) ? 'Fill' : ready && (silo ?? bunker) ? (silo ?? bunker).n && items.room((silo ?? bunker).kind) ? 'Take out' : null : ready && pit ? pick && pit.stock ? 'Mine' : null : ready && well ? dips || scoops || corks ? 'Fill' : 'Drink' : ready && bed ? give ? 'Add' : !workers.of(bed) && canSleep() ? 'Sleep' : null : ready && seen.diner ? seen.diner.kind === 'kitchen' && seen.diner.plates ? 'Eat' : null : ready && seen.desk ? 'Sit down' : ready && !seen.shelter ? seen.mill ? feeds ? 'Put on' : table.job ? 'Turn' : 'Choose' : works ? lays ? 'Put on' : 'Parts' : stall ? buys ? 'Buy' : 'Sell' : 'Craft' : !table && wood || shrub && !ripe ? 'Chop' : seed ? 'Plant' : (pours || empty) && plot ? 'Water' : digs && !target ? digWord : null;
     // Said with what is true after the step above: the thing may be gone, or the hands full by now.
     const still = thing && (cargo ? cargo.cart.load.includes(thing) : top ? top.table.load.includes(thing) : items.target === thing) ? packing(thing.kind) : {};
     if (noteFor > 0) tell(note, work, hook, note);
@@ -2113,10 +2363,11 @@ function start(saved) {
     else if (seen.spout) { const info = seen.spout.kit ? 'The tap of the trough: a hose from a well goes on it' : 'The tap of the well: a hose goes on it'; tell((items.room('iron') ? '<b>E</b> Take the tap off ' : '') + (last ? drop + ' ' : '') + `<span class="info">${info}</span>`, items.room('iron') ? 'Take off' : null, hook, info); }
     else if (seen.bare) { const info = 'Shows what is in the tank'; tell(`<b>E</b> Put the screen on the ${seen.bare.model.name} ${drop} <span class="info">${info}</span>`, 'Put on', hook, info); }
     else if (seen.gauge) { const info = `${capital(seen.gauge.model.name)}: ${seen.gauge.liquidText}`; tell((items.room('screen') ? '<b>E</b> Take the screen off ' : '') + (last ? drop + ' ' : '') + `<span class="info">${info}</span>`, items.room('screen') ? 'Take off' : null, hook, info); }
+    else if (seen.grate) { const { s } = seen.grate, kind = items.has(isBulk), can = silos.fits(s, kind), info = `${can ? '' : silos.refusal(s) + '. '}Silo: ${s.n ? some(s.n, s.kind) : 'empty'}`; tell(`${can ? `<b>E</b> Put the ${many(kind)} into the silo ` : ''}${drop} <span class="info">${info}</span>`, can ? 'Put in' : null, hook, info); }
     else if (seen.slot) { const info = 'Shows what is in the silo'; tell(`<b>E</b> Put the screen on the silo ${drop} <span class="info">${info}</span>`, 'Put on', hook, info); }
     else if (seen.display) { const { n, kind } = seen.display.s, info = n ? `Silo: ${some(n, kind)}, room for ${FULL}` : 'The silo is empty'; tell((items.room('screen') ? '<b>E</b> Take the screen off ' : '') + (last ? drop + ' ' : '') + `<span class="info">${info}</span>`, items.room('screen') ? 'Take off' : null, hook, info); }
     else if (seen.pane) { const info = `${nameOfPart(seen.pane)} without glass`; tell(`<b>Click</b> Put the glass in the window ${drop} <span class="info">${info}</span>`, 'Put in', hook, info); }
-    else if (pitch) { const info = pitch.mat ? capital(nameOf(items.next)) : 'Asphalt goes on stone foundations'; tell(`${pitch.mat ? '<b>Click</b> Lay asphalt ' : ''}${drop} <span class="info">${info}</span>`, pitch.mat ? 'Lay asphalt' : null, hook, info); }
+    else if (pitch) { const info = pitch.mat ? capital(nameOf(items.next)) : 'Asphalt goes on stone foundations and stone floors'; tell(`${pitch.mat ? '<b>Click</b> Lay asphalt ' : ''}${drop} <span class="info">${info}</span>`, pitch.mat ? 'Lay asphalt' : null, hook, info); }
     else if (thing && items.needs(thing.kind) && (cargo ? cargo.cart.load.includes(thing) : top ? top.table.load.includes(thing) : items.target === thing)) tell(`<b>E</b> ${lifting(thing.kind)} the ${nameOf(thing.kind)} ` + (last ? drop : ''), isGun(items.held[items.needs(thing.kind)]) ? 'Load' : 'Fill', hook);
     else if (taps) { const info = capital(nameOf(thing.kind)); tell(`<b>Click</b> Fill the canister ${last ? drop + ' ' : ''}<span class="info">${info}</span>`, 'Fill', hook, info); }
     else if (here) {
@@ -2137,12 +2388,12 @@ function start(saved) {
       tell((give ? `<b>E</b> Add the ${nameOf(give)} ` : room ? `<b>E</b> Pick up the ${next} ` : '') + `<span class="info">${left}</span>` + (fire.lit ? '' : ' <b>X</b> Remove'), give ? 'Add' : room ? 'Pick up' : null, hook, left);
     } else if (ready && rack) {
       const left = `${capital(racks.nameOf(rack))}: ` + (rack.load.length ? racks.tools(rack) : 'empty');
-      tell((tool ? `<b>E</b> Take the ${the(tool.it)} ` : hangs ? `<b>E</b> ${rack.fuel ? 'Put the' : 'Hang up the'} ${last} ${rack.fuel ? 'on the rack ' : ''}` : '') + (seat && !last ? `<b>F</b> ${kitOf(seat) === carts && !seat.big ? 'Pull' : 'Drive'} ` : '') + `<span class="info">${left}</span>` + raze, work, hook, left);
+      tell((tool ? `<b>E</b> Take the ${the(tool.it)} ` : hangs ? `<b>E</b> ${rack.fuel || rack.spare ? 'Put the' : 'Hang up the'} ${last} ${rack.fuel || rack.spare ? 'on the rack ' : ''}` : '') + (seat && !last ? `<b>F</b> ${kitOf(seat) === carts && !seat.big ? 'Pull' : 'Drive'} ` : '') + `<span class="info">${left}</span>` + raze, work, hook, left);
     } else if (door) tell(`<b>E</b> ${gate?.model.gate.ramp ? door.open ? 'Raise' : 'Lower' : door.open ? 'Close' : 'Open'} the ${gate ? gate.model.gate.ramp ? 'ramp' : 'tailgate' : hatch ? HOODS[hatch.owner.kind].name : door.type !== 'leaf' ? 'gate' : 'door'} ` + (last ? drop : seat?.misses ? `<span class="info">The ${seat.model.name} has no ${seat.without}</span>` : seat ? '<b>F</b> Drive ' : '') + raze, gate?.model.gate.ramp ? door.open ? 'Raise' : 'Lower' : door.open ? 'Close' : 'Open', hook);
     else if (ready && hall) { const old = !!goal && halls.isOld(hall); tell((old ? '<b>E</b> Rebuild with open sides ' : `<span class="info">${hall.plan.name}</span>`) + raze, old ? 'Rebuild' : null, hook, old ? 'Rebuild with open sides' : hall.plan.name); }
     else if (ready && seen.part) tell(`<span class="info">${nameOfPart(table)}</span>${raze}`, null, hook, nameOfPart(table));
     else if (ready && seen.shelter) tell((canSleep() ? '<b>E</b> Sleep until morning' : `<span class="info">${LATER}</span>`) + raze, canSleep() ? 'Sleep' : null, hook, canSleep() ? undefined : LATER);
-    else if (ready && seen.power) { const left = power.left(table), pours = motor && (fills || jug), turn = table.plan.light && !give ? table.off ? 'Turn on' : 'Turn off' : null; tell((turn ? `<b>E</b> ${turn} ` : '') + (pours ? '<b>Click</b> Fill it up ' : '') + (give ? `<b>E</b> Put the ${nameOf(give)} in ` : last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, pours ? 'Fill up' : turn ?? work, hook, left); }
+    else if (ready && seen.power) { const left = power.left(table), pours = motor && (fills || jug), turn = table.plan.light && !give && (table.plan.post || power.ends(table).length) ? table.off ? 'Turn on' : 'Turn off' : null; tell((turn ? `<b>E</b> ${turn} ` : '') + (pours ? '<b>Click</b> Fill it up ' : '') + (give ? `<b>E</b> Put the ${nameOf(give)} in ` : last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, pours ? 'Fill up' : turn ?? work, hook, left); }
     else if (ready && oven) { const left = furnaces.left(oven); tell((top ? `<b>E</b> Pick up the ${the(top.it)} ` : give ? `<b>E</b> Put the ${nameOf(give)} ${give in MELTS ? 'on top' : 'in the fire'} ` : '') + (last && (top || !give) ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, work, hook, left); }
     else if (ready && pit) {
       const left = pit.stock ? `${MINES[pit.kind].what} in the ${rockOf(pit.kind)}: ${pit.stock} of ${mines.most(pit)}${pit.belt ? belts.full(pit.belt) ? '. The conveyor belt is full' : '. It goes onto the conveyor belt' : ''}` : `No ${MINES[pit.kind].what.toLowerCase()} left. ${restText(pit)}`, need = seen.ore && !pick ? `. You need a ${mineTool(pit.kind)}` : '';
@@ -2161,8 +2412,9 @@ function start(saved) {
       tell((top ? `<b>E</b> Pick up the ${the(top.it)} <b>F</b> Craft ` : '<b>E</b> Craft ') + (last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, work, hook, left);
     }
     else if (ready && bed) { let left = aboutBed(bed); const his = workers.of(bed), menu = his && !signed(his), sleeps = !his && canSleep(), gives = free(bed); if (!his && !sleeps) left += '. ' + LATER; tell((give ? `<b>E</b> Add the ${nameOf(give)} ` : menu ? '<b>E</b> Use the bed ' : sleeps ? '<b>E</b> Sleep until morning ' : '') + (gives ? '<b>F</b> Offer it to a worker ' : '') + (last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, give ? 'Add' : menu ? 'Bed' : sleeps ? 'Sleep' : null, hook ?? (gives ? 'Offer' : null), left); }
+    else if (ready && seen.diner) { const left = dinerText(seen.diner); tell((seen.diner.kind === 'kitchen' && seen.diner.plates ? '<b>E</b> Eat a plate ' : '') + (last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, work, hook, left); }
     else if (ready && seen.desk) { const n = workers.list.length, due = workers.list.reduce((sum, w) => sum + (w.coming ? 0 : workers.due(w)), 0), left = (n ? `${n} ${n === 1 ? 'contract' : 'contracts'}` : 'No contracts yet') + (due ? `. You owe ${euro(due)}` : ''); tell('<b>E</b> Sit down ' + (last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, work, hook, left); }
-    else if (ready && silo) { const holds = belts.kindOf(silo), left = silo.n ? `Silo: ${some(silo.n, silo.kind)}, room for ${FULL}` : holds ? `The silo is empty. It is for ${many(holds)}` : 'The silo is empty. Lay conveyors from a mine to it', at = silo.n && below(silo), about = left + (at ? '. Its red lever opens it' : ''); tell((silo.n && items.room(silo.kind) ? `<b>E</b> Take ${a1(silo.kind)} out ` : '') + (last ? drop + ' ' : '') + `<span class="info">${about}</span>` + raze, work, hook, about); }
+    else if (ready && silo) { const holds = belts.kindOf(silo), left = silo.n ? `Silo: ${some(silo.n, silo.kind)}, room for ${FULL}` : holds ? `The silo is empty. It is for ${many(holds)}` : silo.long ? 'The silo is empty. Tip a load onto its grate, or lay conveyors to its belt' : 'The silo is empty. Lay conveyors from a mine to it', at = silo.n && below(silo), about = left + (at ? '. Its red lever opens it' : ''); tell((silo.n && items.room(silo.kind) ? `<b>E</b> Take ${a1(silo.kind)} out ` : '') + (last ? drop + ' ' : '') + `<span class="info">${about}</span>` + raze, work, hook, about); }
     else if (ready && bunker) { const left = bunker.n ? `${bunker.pile ? 'Heap' : 'Bunker'}: ${some(bunker.n, bunker.kind)}${bunker.pile ? '' : `, room for ${HOLDS}`}` : 'The bunker is empty. Back a tipper up to its open side'; tell((boxes(bunker) ? `<b>E</b> Fill the crate with ${many(bunker.kind)} ` : bunker.n && items.room(bunker.kind) ? `<b>E</b> Take ${a1(bunker.kind)} out ` : '') + (last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, work, hook, left); }
     else if (ready && seen.belt) { const left = belts.about(table, some); tell((last ? drop + ' ' : '') + `<span class="info">${left}</span>` + raze, null, hook, left); }
     else if (troughed || ready && trough) {
@@ -2175,7 +2427,7 @@ function start(saved) {
       tell((feeds ? `<b>E</b> Put the log on, hold to saw it into ${name} <b>F</b> Planks or sticks` : job ? `<b>Hold E</b> Turn the crank <b>F</b> Planks or sticks <span class="info">${left}</span>` : `<b>E</b> Planks or sticks <span class="info">${left}</span>`) + raze, work, hook, feeds ? undefined : left);
     }
     else if (table) {
-      const left = seen.power ? power.left(table) : hall ? halls.left(hall) : oven ? furnaces.left(oven) : works ? factories.left(works) : rack ? racks.left(rack) : stall ? markets.left(stall) : pit ? mines.left(pit) : seen.part ? houses.left(table) : well ? wells.left(well) : trough ? troughs.left(trough) : seen.tower ? tower.left(table) : silo ? silos.left(silo) : bunker ? bunkers.left(bunker) : seen.belt ? belts.left(table) : bed ? beds.left(bed) : seen.desk ? desks.left(table) : seen.site ? items.next === 'turbo' && kit === trucks && table.done ? table.motorless ? 'A turbo goes on an engine. Put one in first' : 'The turbo makes the engine stronger' : kit.left(table) : seen.mill ? `Sawmill: ${table.log} of ${SAWMILL.log} logs, ${table.stick} of ${SAWMILL.stick} sticks, ${table.stone} of ${SAWMILL.stone} stones` : seen.shelter ? `Shelter: ${table.log} of ${SHELTER.log} logs, ${table.stick} of ${SHELTER.stick} sticks` : `Crafting table: ${table.stick} of ${TABLE.stick} sticks, ${table.stone} of ${TABLE.stone} stones`;
+      const left = seen.power ? power.left(table) : hall ? halls.left(hall) : oven ? furnaces.left(oven) : works ? factories.left(works) : rack ? racks.left(rack) : stall ? markets.left(stall) : pit ? mines.left(pit) : seen.part ? houses.left(table) : well ? wells.left(well) : trough ? troughs.left(trough) : seen.tower ? tower.left(table) : silo ? silos.left(silo) : bunker ? bunkers.left(bunker) : seen.belt ? belts.left(table) : bed ? beds.left(bed) : seen.diner ? diners.left(table) : seen.desk ? desks.left(table) : seen.site ? items.next === 'turbo' && kit === trucks && table.done ? table.motorless ? 'A turbo goes on an engine. Put one in first' : 'The turbo makes the engine stronger' : kit.left(table) : seen.mill ? `Sawmill: ${table.log} of ${SAWMILL.log} logs, ${table.stick} of ${SAWMILL.stick} sticks, ${table.stone} of ${SAWMILL.stone} stones` : seen.shelter ? `Shelter: ${table.log} of ${SHELTER.log} logs, ${table.stick} of ${SHELTER.stick} sticks` : `Crafting table: ${table.stick} of ${TABLE.stick} sticks, ${table.stone} of ${TABLE.stone} stones`;
       tell((give ? `<b>E</b> Add the ${nameOf(give)} ` : room ? `<b>E</b> Pick up the ${next} ` : '') + `<span class="info">${left}</span>` + (ready || seen.tower ? '' : ' <b>X</b> Remove'), give ? 'Add' : room ? 'Pick up' : null, hook, left);
     } else if (plot) {
       const left = planting.isYoung(plot) ? `${SEEDS[planting.kindOf(plot)]}: ${Math.floor(planting.growth(plot) * 100)}% grown${plot.wet === undefined ? '' : ', watered'}` : deeper ? `Hole: ${plot.deep} of ${DEPTH} digs` : seed ? 'The hole is ready' : 'The hole is ready for a sapling from the market';
@@ -2278,7 +2530,7 @@ function start(saved) {
   halls.onLevel = level; level(halls.pads, []); regrid(items, halls, [trucks, trailers, carts], [tables, factories, markets]); workers.reset(minutes); workers.rename(items.loose); widen(player.pos);
   /** Crafting tables of older games get their new shape. who: where the player stands. */
   function widen(who) { items.put(...tables.reshape([...lying(), ...items.loose, who], houses.list.filter(p => (p.type === 'door' || p.type === 'swing') && !p.level)).map(o => ({ turn: 0, ...o, ...(isLong(o.kind) && items.pile(o.kind, o.x, o.z, 0, items.loose.filter(a => isLong(a.kind)))) }))); }
-  function seat() { markets.seat(); for (const kit of [tables, fires, sawmills, shelters, mines, furnaces, factories, wells, troughs, silos, bunkers, beds, desks, power]) for (const o of kit.list) { const y = o.y || groundAt(o.x, o.z); if (o.group.position.y !== y) o.group.position.y = y; } }
+  function seat() { markets.seat(); for (const kit of [tables, fires, sawmills, shelters, mines, furnaces, factories, wells, troughs, silos, bunkers, beds, desks, diners, power]) for (const o of kit.list) { const y = o.y || groundAt(o.x, o.z); if (o.group.position.y !== y) o.group.position.y = y; } }
 
   /** Where something is after dt that follows behind another thing, which went evenly from was to is in that time. rate: how closely it follows. */
   const trails = (at, was, is, rate, dt) => { if (!(dt > 0)) return at; const f = Math.exp(-rate * dt); return is - (was - at) * f - (is - was) * (1 - f) / (rate * dt); };
@@ -2339,6 +2591,7 @@ function start(saved) {
       if (carts.pulled && exits) { if (carts.pulled.big) carts.pulled.stopping = true; else letGo(); usedUp = true; }      // the horse stops first
       if (carts.pulled?.stopping && Math.abs(carts.pulled.v) < 0.3) { letGo(); usedUp = true; }
       if (still && player.grounded) { const k = Math.exp(-20 * dt); player.vel.x *= k; player.vel.z *= k; }
+      { const look = camera.getWorldDirection(head2), { y } = camera.position, t = look.y < -0.01 ? Math.min(20, (y - player.pos.y) / -look.y) : 20; player.gaze = settings.firstPerson ? -view.pitch : Math.atan2(y + look.y * t - player.pos.y - 1.35, Math.max(1, Math.hypot(camera.position.x + look.x * t - player.pos.x, camera.position.z + look.z * t - player.pos.z))); }      // where the crosshair is, seen from the chest
       if (desk?.it) atChair(dt); else if (horses.ridden) { rideTime += dt; astride(dt, horses.ride(dt, wish, m.run)); } else if (carts.pulled?.big) driveCart(dt, m); else if (carts.pulled) pullCart(dt, m); else player.update(dt, wish, m.run, jump && !cranking && !rose, first && input.active && !cranking ? view.yaw + Math.PI : undefined);
     }
     if (input.active && !out) {
@@ -2360,8 +2613,8 @@ function start(saved) {
     } else gather(dt, wantsUse && !usedUp);
     if (atTruck || carts.pulled || horses.ridden) { planting.show(null); fields.show(null); } if (atTruck || carts.pulled || horses.ridden || ghost || builder.mode || out) houses.mark(null);
     seat();
-    arrows.update(dt); guns.update(dt); owls.update(dt, minutes, truck?.driver ? truck.pos : player.pos, camera); deer.update(dt, minutes, heard()); foxes.update(dt, minutes, heard()); bears.update(dt, minutes, besideFire(spied())); wolves.update(dt, minutes, smelled()); warn(); brood(); carts.update(dt, player.pos, scene.fog.far + 20); horses.update(dt, player.pos, scene.fog.far + 20, minutes); foals.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); sheep.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); chickens.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); pigs.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); trucks.update(dt, player.pos, scene.fog.far + 20); forks.update(dt); loaders.update(dt, say); bunkers.gather(dt, items, (x, z) => mines.list.some(m => Math.hypot(m.x - x, m.z - z) < 3.2) && !mines.fronts({ x, z }) ? 'mine' : null); claws.update(dt); seeders.update(dt, say); sprayers.on = laying() && tipHeld() ? chosen : null; sprayers.update(dt, say); harvesters.update(dt, say); trailers.update(dt, player.pos, scene.fog.far + 20); factories.update(dt, time, player.pos, scene.fog.far + 20, forged); halls.update(dt, player.pos, scene.fog.far + 20); power.lamps.hour = minutes / 60 % 24; tower.update(dt, minutes, time, truck?.driver ? truck.pos : player.pos, scene.fog.far); power.update(dt, time, player.pos, scene.fog.far + 20); hoses.update(dt, player.pos, scene.fog.far + 20); racks.update(); wells.update(player.pos, scene.fog.far + 20); troughs.update(player.pos, scene.fog.far + 20); belts.update(dt + Math.max(0, minutes - beltsAt - dt * 2), player.pos, scene.fog.far + 20); beltsAt = minutes; silos.open(...opened ?? [null, null]); teaseBack(!truck?.driver && inHand(k => k === 'screen')); for (const kit of [wells, troughs]) kit.tease(!truck?.driver && inHand(k => k === 'iron') ? player.pos : null, socketAt); silos.tease(!truck?.driver && inHand(k => k === 'screen') ? player.pos : null, slotAt); silos.update(dt, player.pos, scene.fog.far + 20, below); bunkers.update(dt, player.pos, scene.fog.far + 20); beds.update(player.pos, scene.fog.far + 20); desks.update(player.pos, scene.fog.far + 20); camera.getWorldDirection(sight); workers.update(dt, minutes, player.pos, scene.fog.far + 20, { x: player.pos.x, z: player.pos.z, dx: sight.x, dz: sight.z }); contracts.update(dt, player.pos, scene.fog.far + 20); markets.update(player.pos); mines.update(minutes); furnaces.update(minutes, dt, time, player.pos, scene.fog.far + 20);
-    if (truck?.driver || carts.pulled || horses.ridden || desk || out) input.takePack();      // not from there
+    barns.update(dt, minutes, truck?.driver ? truck.pos : player.pos); arrows.update(dt); guns.update(dt); owls.update(dt, minutes, truck?.driver ? truck.pos : player.pos, camera); deer.update(dt, minutes, heard()); foxes.update(dt, minutes, heard()); bears.update(dt, minutes, besideFire(spied())); wolves.update(dt, minutes, smelled()); for (const k in marks) marks[k].update(truck?.driver ? truck.pos : player.pos); warn(); brood(); carts.update(dt, player.pos, scene.fog.far + 20); horses.update(dt, player.pos, scene.fog.far + 20, minutes); foals.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); sheep.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); chickens.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); pigs.update(dt, minutes, truck?.driver ? truck.pos : player.pos, scene.fog.far + 20); trucks.update(dt, player.pos, scene.fog.far + 20); { const at = truck?.driver ? truck.pos : player.pos; warehouses.update(dt, at); garages.update(dt, at); } forks.update(dt); loaders.update(dt, say); silos.sweep(dt, items); bunkers.gather(dt, items, (x, z) => mines.list.some(m => Math.hypot(m.x - x, m.z - z) < 3.2) && !mines.fronts({ x, z }) ? 'mine' : null); claws.update(dt); seeders.update(dt, say); sprayers.on = laying() && tipHeld() ? chosen : null; sprayers.update(dt, say); harvesters.update(dt, say); trailers.update(dt, player.pos, scene.fog.far + 20); factories.update(dt, time, player.pos, scene.fog.far + 20, forged); halls.update(dt, player.pos, scene.fog.far + 20); power.lamps.hour = minutes / 60 % 24; tower.update(dt, minutes, time, truck?.driver ? truck.pos : player.pos, scene.fog.far); power.update(dt, time, player.pos, scene.fog.far + 20); hoses.update(dt, player.pos, scene.fog.far + 20); racks.update(); wells.update(player.pos, scene.fog.far + 20); troughs.update(player.pos, scene.fog.far + 20); belts.update(dt + Math.max(0, minutes - beltsAt - dt * 2), player.pos, scene.fog.far + 20); beltsAt = minutes; silos.open(...opened ?? [null, null]); teaseBack(!truck?.driver && inHand(k => k === 'screen')); for (const kit of [wells, troughs]) kit.tease(!truck?.driver && inHand(k => k === 'iron') ? player.pos : null, socketAt); silos.tease(!truck?.driver && inHand(k => k === 'screen') ? player.pos : null, slotAt); silos.update(dt, player.pos, scene.fog.far + 20, below); bunkers.update(dt, player.pos, scene.fog.far + 20); beds.update(player.pos, scene.fog.far + 20); desks.update(player.pos, scene.fog.far + 20); diners.update(dt, player.pos, scene.fog.far + 20, workers.sorted); camera.getWorldDirection(sight); workers.update(dt, minutes, player.pos, scene.fog.far + 20, { x: player.pos.x, z: player.pos.z, dx: sight.x, dz: sight.z }); contracts.update(dt, player.pos, scene.fog.far + 20); markets.update(player.pos); mines.update(minutes); furnaces.update(minutes, dt, time, player.pos, scene.fog.far + 20);
+    if (truck?.driver || carts.pulled || horses.ridden || desk || out) { input.takePack(); input.takeReload(); }      // not from there
     showPacks(); $('bag').hidden = !coarse || !bag.on && !items.holds('backpack') && !packAt || !input.active || !!out || !!truck?.driver || !!carts.pulled || !!horses.ridden || !!desk; if (coarse && sips && flaskOn()) $('bag').hidden = false; $('bag').setAttribute('aria-label', sips ? 'Drink a bottle of water' : 'Backpack'); $('bag').classList.toggle('flask', sips);
     const riding = !!truck?.driver; $('aim').hidden = !input.active || !!out || riding || !!carts.pulled || !!horses.ridden || builder.mode === 'menu';
     $('duck').hidden = $('jump').hidden = !coarse || !input.active || riding || !!carts.pulled || !!horses.ridden;
@@ -2412,8 +2665,8 @@ function start(saved) {
     for (const t of trucks.list) if (t.mould) t.mould.visible = t.hatch.open && isEngine(items.next) && Math.hypot(t.x - player.pos.x, t.z - player.pos.z) < 7;
     for (const t of trucks.list) if (t.snail) t.snail.visible = t.done && t.hatch.open && items.next === 'turbo' && Math.hypot(t.x - player.pos.x, t.z - player.pos.z) < 7;
     for (const t of [...trucks.list, ...trailers.list]) if (t.spare.length) t.lure(items.next === 'hitch' && Math.hypot(t.x - player.pos.x, t.z - player.pos.z) < 12);
-    $('mini').hidden = !input.active || !!out || coarse && !!builder.mode; map.mini(dt); showWay(); showTools(); showPeek(); showMoney(); rowView.show(input.active && !out && truck?.driver ? row() : null, chosen);
-    world.update(time, minutes / 60 % 24, camera, p, riding || aloft() ? 9 : player.altitude, trucks.nearest(p, true)?.cart, trailers.nearest(p, true)?.cart);
+    $('mini').hidden = !input.active || !!out || coarse && !!builder.mode; map.mini(dt); showWay(); showTools(); showBelt(); showPeek(); showMoney(); rowView.show(input.active && !out && truck?.driver ? row() : null, chosen);
+    updateWeather(dt); world.update(time, minutes / 60 % 24, camera, p, riding || aloft() ? 9 : player.altitude, trucks.nearest(p, true)?.cart, trailers.nearest(p, true)?.cart, weather);
   }
 
   // Smoothness comes before detail: when more than a few frames come late, the picture gets a step lighter, first where it shows least.
@@ -2457,7 +2710,7 @@ function start(saved) {
   }
   function pause() {
     if (paused || !input.active) return;
-    closePhone('back', true); endCrew(); lap.hide(); player.useLaptop(false); save(true); chat.close(true); map.hide(); $('mini').hidden = $('talk').hidden = $('bag').hidden = true; paused = true; pausedAt = performance.now(); input.active = false; $('aim').hidden = true; if (desk?.lap) standUp(); builder.close(); input.release();
+    closePhone('back', true); endCrew(); endSkies(); lap.hide(); player.useLaptop(false); save(true); chat.close(true); map.hide(); $('mini').hidden = $('talk').hidden = $('bag').hidden = $('belt').hidden = true; beltShown = ''; paused = true; pausedAt = performance.now(); input.active = false; $('aim').hidden = true; if (desk?.lap) standUp(); builder.close(); input.release();
     $('pause').classList.remove('off'); $('shade').classList.remove('off'); $('pipes').hidden = $('duck').hidden = $('jump').hidden = $('open').hidden = $('eyes').hidden = $('build').hidden = use.hidden = hook.hidden = true; prompt.classList.add('off'); shown = undefined;
     $('resume').focus({ preventScroll: true });
   }
@@ -2475,7 +2728,7 @@ function start(saved) {
   /** An older game doesn't know how far the player has been: at least to what stands there, and to where they are. */
   const reachedIn = s => utmost.reset(born, s.utmost, [s, ...[houses, markets, mines, silos, halls, furnaces, power, sawmills, wells, trucks, trailers, carts].flatMap(kit => kit.list.map(o => o.pos ?? o))].filter(p => Number.isFinite(p.x) && Number.isFinite(p.z)));
   reachedIn(saved);
-  const state = () => (workers.save(), { refunded: true, beds: beds.save(), desks: desks.save(), odd: input.odd, pace: input.pace, screen: `${innerWidth}x${innerHeight} at ${ratio.toFixed(2)}, ${graphics}`, chapter: CHAPTER, minutes, money, bank: loans.save(), bag: bag.save(), ...(ownPhone && { phone: { pocket: true } }), items: items.save(), fires: fires.save(), bushes: bushes.save(), mushrooms: mushrooms.save(), needs: needs.save(), tables: tables.save(), shelters: shelters.save(), sawmills: sawmills.save(), houses: houses.save(), racks: racks.save(), markets: markets.save(), mines: mines.save(), silos: silos.save(), bunkers: bunkers.save(), belts: belts.save(), furnaces: furnaces.save(), factories: factories.save(), halls: halls.save(), power: power.save(), hoses: hoses.save(), trucks: trucks.save(), trailers: trailers.save(), drives: trucks.list.indexOf(trucks.pulled), carts: carts.save(), horses: horses.save(), foals: foals.save(), sheep: sheep.save(), chickens: chickens.save(), pigs: pigs.save(), fields: fields.save(), riding: horses.list.indexOf(horses.ridden), wells: wells.save(), troughs: troughs.save(), tower: tower.save(), owls: owls.save(), deer: deer.save(), foxes: foxes.save(), bears: bears.save(), wolves: wolves.save(), open, pulling: carts.list.indexOf(carts.pulled), trees: trees.save(), planting: planting.save(), x: (desk?.from ?? player.pos).x, y: (desk?.from ?? player.pos).y, z: (desk?.from ?? player.pos).z, facing: player.facing, yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, 
+  const state = () => (workers.save(), { refunded: true, beds: beds.save(), desks: desks.save(), diners: diners.save(), odd: input.odd, pace: input.pace, screen: `${innerWidth}x${innerHeight} at ${ratio.toFixed(2)}, ${graphics}`, chapter: CHAPTER, minutes, money, bank: loans.save(), bag: bag.save(), ...(ownPhone && { phone: { pocket: true } }), items: items.save(), fires: fires.save(), bushes: bushes.save(), mushrooms: mushrooms.save(), weather: weather.save(), needs: needs.save(), tables: tables.save(), shelters: shelters.save(), sawmills: sawmills.save(), houses: houses.save(), racks: racks.save(), markets: markets.save(), mines: mines.save(), silos: silos.save(), ...(warehouses.list.length && { warehouses: warehouses.save() }), ...(garages.list.length && { garages: garages.save() }), ...(barns.list.length && { barns: barns.save() }), bunkers: bunkers.save(), belts: belts.save(), furnaces: furnaces.save(), factories: factories.save(), halls: halls.save(), power: power.save(), hoses: hoses.save(), trucks: trucks.save(), trailers: trailers.save(), drives: trucks.list.indexOf(trucks.pulled), carts: carts.save(), horses: horses.save(), foals: foals.save(), sheep: sheep.save(), chickens: chickens.save(), pigs: pigs.save(), fields: fields.save(), riding: horses.list.indexOf(horses.ridden), wells: wells.save(), troughs: troughs.save(), tower: tower.save(), owls: owls.save(), deer: deer.save(), foxes: foxes.save(), bears: bears.save(), wolves: wolves.save(), open, pulling: carts.list.indexOf(carts.pulled), trees: trees.save(), planting: planting.save(), x: (desk?.from ?? player.pos).x, y: (desk?.from ?? player.pos).y, z: (desk?.from ?? player.pos).z, facing: player.facing, yaw: view.yaw, pitch: view.pitch, zoom: view.zoom, 
     born, utmost: utmost.save(), driving: !!truck?.driver });
   let sinceLocal = 0, sinceCloud = 0;
   function save(cloud) {
@@ -2489,7 +2742,7 @@ function start(saved) {
     s = saves.refund(saves.withoutSides(s));
     if (truck?.driver) { truck.driver = null; scene.add(player.object); }
     standUp(); if (carts.pulled) letGo(); if (horses.ridden) getDown();
-    warnedAt = null; arrows.reset(); guns.reset(); bursting = false; slack(); minutes = s.minutes ?? MORNING; money = s.money ?? START_MONEY; loans.reset(s.bank); items.reset(s.items); bag.reset(s.bag); ownPhone = !!s.phone?.pocket; tables.reset(s.tables); shelters.reset(s.shelters); sawmills.reset(s.sawmills); houses.reset(s.houses); carts.reset(s.carts); horses.reset(s.horses); foals.reset(s.foals); sheep.reset(s.sheep); chickens.reset(s.chickens); pigs.reset(s.pigs); fields.reset(s.fields); trucks.reset(s.trucks); trailers.reset(s.trailers); racks.reset(s.racks); markets.reset(s.markets); mines.reset(s.mines); silos.reset(s.silos); bunkers.reset(s.bunkers); belts.reset(s.belts); beltsAt = minutes; furnaces.reset(s.furnaces); factories.reset(s.factories); halls.reset(s.halls); tower.reset(s.tower); owls.reset(s.owls); deer.reset(s.deer); foxes.reset(s.foxes); bears.reset(s.bears); wolves.reset(s.wolves); power.reset(s.power); wells.reset(s.wells); troughs.reset(s.troughs); beds.reset(s.beds); desks.reset(s.desks); furnaces.widen(items); items.raise(); unbury(); regrid(items, halls, [trucks, trailers, carts], [tables, factories, markets]); hoses.reset(s.hoses); workers.reset(minutes); workers.rename(items.loose); contracts.settle(); told.clear(); open = openIn(s); setOpen(open); asleep = null; planting.reset(s.planting); trees.reset(s.trees); player.swinging = 0; tillAt = chopAt = wreckAt = wrecking = digAt = digging = mineAt = mining = null; fires.reset(s.fires); bushes.reset(s.bushes); mushrooms.reset(s.mushrooms); needs.reset(s.needs); widen(s.x === undefined ? SPAWN : s);
+    warnedAt = null; arrows.reset(); guns.reset(); bursting = false; slack(); minutes = s.minutes ?? MORNING; money = s.money ?? START_MONEY; loans.reset(s.bank); items.reset(s.items); bag.reset(s.bag); ownPhone = !!s.phone?.pocket; tables.reset(s.tables); shelters.reset(s.shelters); sawmills.reset(s.sawmills); houses.reset(s.houses); carts.reset(s.carts); horses.reset(s.horses); foals.reset(s.foals); sheep.reset(s.sheep); chickens.reset(s.chickens); pigs.reset(s.pigs); fields.reset(s.fields); weather.reset(s.weather, minutes); trucks.reset(s.trucks); trailers.reset(s.trailers); racks.reset(s.racks); markets.reset(s.markets); mines.reset(s.mines); silos.reset(s.silos); warehouses.reset(s.warehouses); garages.reset(s.garages); barns.reset(s.barns); bunkers.reset(s.bunkers); belts.reset(s.belts); beltsAt = minutes; furnaces.reset(s.furnaces); factories.reset(s.factories); halls.reset(s.halls); tower.reset(s.tower); owls.reset(s.owls); deer.reset(s.deer); foxes.reset(s.foxes); bears.reset(s.bears); wolves.reset(s.wolves); power.reset(s.power); wells.reset(s.wells); troughs.reset(s.troughs); beds.reset(s.beds); desks.reset(s.desks); diners.reset(s.diners); furnaces.widen(items); items.raise(); unbury(); regrid(items, halls, [trucks, trailers, carts], [tables, factories, markets]); hoses.reset(s.hoses); workers.reset(minutes); workers.rename(items.loose); contracts.settle(); told.clear(); open = openIn(s); setOpen(open); asleep = null; planting.reset(s.planting); trees.reset(s.trees); player.swinging = 0; tillAt = chopAt = wreckAt = wrecking = digAt = digging = mineAt = mining = null; fires.reset(s.fires); bushes.reset(s.bushes); mushrooms.reset(s.mushrooms); needs.reset(s.needs); widen(s.x === undefined ? SPAWN : s);
     out = 0; $('faint').classList.add('off'); known = s.savedAt ?? 0; gameId = s.id ?? null; saves.play(gameId, known); sinceLocal = 0;
     born = bornIn(s); reachedIn(s); player.stand(s.x ?? SPAWN.x, s.z ?? SPAWN.z, s.facing ?? AHEAD); player.hold(items.inHands);
     settings.firstPerson = viewOf(s); resize();
@@ -2566,7 +2819,7 @@ function start(saved) {
     if (e.repeat || (e.code !== 'Escape' && e.code !== 'KeyP')) return;
     if (map.open) { if (!map.back()) closeMap(); return; }
     if (cell.open) { if (!cell.back()) closePhone(); return; }
-    if (lap.open && !desk) { if (crewMap.open) endCrew(); else closeLap(); return; }
+    if (lap.open && !desk) { if (crewMap.open) { endCrew(); lapWorkers(1); } else if (skiesOpen) endSkies(); else closeLap(); return; }
     if (builder.mode === 'menu') { if (desk || builder.up) builder.back(); else builder.close(); return; }
     if (from) { closeLoads(); return; }
     if (asked) { if (performance.now() - pausedAt > 250) closeOptions(); return; }
@@ -2591,7 +2844,7 @@ function start(saved) {
   });
 
   window.claude?.hot?.snapshot?.(() => ({ ...state(), id: gameId, savedAt: known, playing: input.active || paused }));
-  window.game = { deer, foxes, bears, wolves, smelled, mushrooms, crewMap, loans, utmost, owls, tower, lapTower, raiseTower, state, restore, bag, lap, cell, get torchOn() { return torchOn; }, get ownPhone() { return ownPhone; }, set ownPhone(v) { ownPhone = v; }, phonesOwned, arrows, troughs, sprayers, harvesters, loaders, claws, seeders, hoses, frame, peek, regrid: () => regrid(items, halls, [trucks, trailers, carts], [tables, factories, markets]), silos, bunkers, belts, chat, contracts, beds, desks, get desk() { return desk; }, workers, map, forks, player, items, tables, sawmills, houses, shelters, carts, horses, foals, sheep, chickens, pigs, fields, racks, markets, mines, furnaces, factories, halls, power, trucks, trailers, wells, trees, planting, fires, bushes, needs, builder, world, get truck() { return truck; }, get trailer() { return truck?.trailer ?? trailers.list[0] ?? null; }, addVehicles, get minutes() { return minutes; }, set minutes(m) { minutes = m; }, get money() { return money; }, set money(m) { money = m; }, view, input, camera, renderer, adapt, get lighter() { return lighter; }, step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); }, render: () => renderer.render(scene, camera) };
+  window.game = { warehouses, garages, barns, slip: v => { slippery.wet = v; }, weather, soak, roofed, forecast, marks, deer, foxes, bears, wolves, smelled, mushrooms, crewMap, loans, utmost, owls, tower, lapTower, raiseTower, state, restore, bag, lap, cell, get torchOn() { return torchOn; }, get ownPhone() { return ownPhone; }, set ownPhone(v) { ownPhone = v; }, phonesOwned, arrows, troughs, sprayers, harvesters, loaders, claws, seeders, hoses, frame, peek, regrid: () => regrid(items, halls, [trucks, trailers, carts], [tables, factories, markets]), silos, bunkers, belts, chat, contracts, beds, desks, diners, get desk() { return desk; }, workers, map, forks, player, items, tables, sawmills, houses, shelters, carts, horses, foals, sheep, chickens, pigs, fields, racks, markets, mines, furnaces, factories, halls, power, trucks, trailers, wells, trees, planting, fires, bushes, needs, builder, world, get truck() { return truck; }, get trailer() { return truck?.trailer ?? trailers.list[0] ?? null; }, addVehicles, get minutes() { return minutes; }, set minutes(m) { minutes = m; }, get money() { return money; }, set money(m) { money = m; }, view, input, camera, renderer, adapt, get lighter() { return lighter; }, step(dt, n = 1) { for (let i = 0; i < n; i++) update(dt); }, render: () => renderer.render(scene, camera) };
   // Everything is readied now, so that nothing stutters when it first comes into view: also a held thing, a ghost and a burning campfire.
   world.update(0, minutes / 60 % 24, camera, player.pos, 0, trucks.nearest(player.pos, true)?.cart, trailers.nearest(player.pos, true)?.cart);
   { const mine = fires.save(), ovens = furnaces.save(), extra = [handItem('brush'), deerModel(), foxModel(), bearModel(), wolfModel(), wolfModel(true), handItem('bone'), handItem('backpack'), handItem('barrel'), handItem('canister'), handItem('bucket'), handItem('waterbucket'), handItem('bottle'), handItem('waterbottle'), ghostTrough('food').object, ghostTrough('water').object, handItem('hose'), handItem('rubber'), handItem('plastic'), handItem('gunpowder'), handItem('pistol'), handItem('rifle'), handItem('pistolmag'), handItem('riflemag'), handItem('stick'), handItem('stone'), handItem('axe'), handItem('hammer'), handItem('shovel'), handItem('pickaxe'), handItem('sapling'), handItem('berry'), handItem('ore'), handItem('copperore'), handItem('zincore'), handItem('sand'), handItem('glass'), handItem('zinc'), handItem('brass'), handItem('coal'), handItem('iron'), handItem('copper'), handItem('wire'), handItem('cable'), handItem('circuit'), handItem('screen'), handItem('laptop'), handItem('smartphone'), handItem('myphone'), handItem('turbo'), handItem('steel'), handItem('wool'), handItem('meat'), handItem('cooked'), handItem('shears'), handItem('hoe'), handItem('seeds'), handItem('wheat'), handItem('corn'), handItem('cornseed'), handItem('carrot'), handItem('berries'), handItem('potato'), handItem('baked'), handItem('egg'), handItem('friedegg'), handItem('feather'), handItem('mushroom'), handItem('medicine'), handItem('bow'), handItem('arrow'), ...fieldModels(), sheepModel(), chickenModel(), pigModel(), heartModel(), ...['axe', 'hammer', 'shovel', 'pickaxe', 'hoe', 'sword'].flatMap(k => [handItem('iron' + k), handItem('steel' + k)]), ...['sword', 'can', 'beam', 'engine', 'engine2', 'engine3', 'wheel', 'panel', 'tank', 'minitank', 'bigtank', 'hitch', 'pallet', 'crate'].map(handItem), ghostFurnace(), halls.ghost(), ghostTruck(), ghostTruck('pickup'), ghostTrailer(), ghostTruck('semi'), ghostTrailer('semi'), ghostTruck('logtruck'), ghostTrailer('logsemi'), ghostTrailer('claw'), ghostTrailer('seeder'), ghostTrailer('cultivator'), ghostTruck('harvester'), ghostTrailer('wheathead'), ghostTrailer('cornhead'), ghostTrailer('roothead'), ghostTrailer('headtrailer'), ghostTrailer('sprayer'), ghostTruck('tipper'), ghostTrailer('tiptrailer'), ghostTrailer('shortsemi'), ghostTrailer('shorttip'), ghostTrailer('rampsemi'), ghostTrailer('shortramp'), ghostTrailer('dolly'), ghostFire(), ghostCart(), ghostWagon(), horseModel(), ghostWell(), ghostSawmill(), ghostMine(), ghostPart('wall').object, ghostDisplay().object, makeDisplay(makePicture()), gridLines().mesh], at = { x: player.pos.x, z: player.pos.z };

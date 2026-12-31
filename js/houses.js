@@ -41,7 +41,7 @@ const deck = (s, y) => boards(4, i => [2, 0.06, 0.238, 0, y - 0.03, s * (0.125 +
 const slope = Math.atan(RISE / 2), along = 2 / Math.cos(slope);
 /** A box lying on the slope of a roof. t: how far up, from 0 to 1, lift: how far above it. */
 const onSlope = (w, h, l, x, t, lift, color) => [w, h, l, x, t * RISE - 0.03 + lift * Math.cos(slope), t * 2 - 1 - lift * Math.sin(slope), color, -slope];
-const PARTS = {
+const HOLE = 0.42, PARTS = {
   base: { name: 'Foundation', slot: 'base', needs: { log: 2, plank: 2 }, make: {
     log: [-1, 1].map(s => [[1.98, 0.26, 0.22, 0, 0.11, s * 0.88, BARK], [0.22, 0.26, 1.54, s * 0.88, 0.11, 0, BARK]]),
     plank: [-1, 1].map(s => deck(s, BASE)) } },
@@ -59,6 +59,9 @@ const PARTS = {
     stick: [-1, 1].map(s => [post(s, 0, LOW - 0.05, 0.126), post(s * 0.33, 0, LOW - 0.05, 0.07)]) } },
   gate: { name: 'Gate', slot: 'wall', needs: { plank: 2 }, solid: [[-1, 1, GATE, WALL]], make: {      // open below, over the whole width, so that several beside each other are one wide opening
     plank: [[[2.02, 0.14, 0.17, 0, GATE + 0.07, 0, POST], ...[-0.94, 0.94].map(x => [0.1, 0.1, 0.13, x, GATE - 0.05, 0, POST])], cladding(GATE + 0.14, WALL, -1, 1)] } },
+  // Only for the coop: a hole at the bottom that chickens fit through. The first box is what shuts it, see barns.js.
+  hatch: { name: 'Wall with a hatch', slot: 'wall', needs: { plank: 3 }, solid: [[-HOLE, HOLE, 0, 0.8], [-1, -HOLE, 0, WALL], [HOLE, 1, 0, WALL], [-HOLE, HOLE, 0.8, WALL]], make: {
+    plank: [[...cladding(0, 0.8, -0.93, -HOLE), post(-1, 0, WALL), post(-HOLE, 0, 0.8, 0.1)], [...cladding(0, 0.8, HOLE, 0.93, 1), post(1, 0, WALL), post(HOLE, 0, 0.8, 0.1)], [...cladding(0.85, WALL, -0.93, 0.93, 2), [HOLE * 2 + 0.16, 0.1, 0.14, 0, 0.83, 0, POST]]] } },
   // A gate as big as a wall, in one piece with its frame. It has a post on the side of its hinges only, so that two that open away from each other make one wide gateway.
   swing: { name: 'Gate', slot: 'wall', needs: { plank: 4, stick: 2 }, solid: [[-1, 1, 0, TOP], [-1, -0.93, 0, TOP], [-1, 1, TOP, WALL]], make: {
     plank: [[post(-1, 0, TOP, 0.15), [2.02, WALL - TOP, 0.16, 0, (WALL + TOP) / 2, 0, POST]], ...[0, 1, 2].map(k => wing.filter((_, i) => i < 8 ? Math.floor(i * 3 / 8) === k : false).map(([w, h, l, x, ...more]) => [w, h, l, x + WING.x, ...more]))],
@@ -150,14 +153,16 @@ for (const [form, part] of Object.entries(STONE)) PARTS['stone ' + form] = { ...
 const formOf = key => key.split(' ').at(-1), partOf = p => (p.tar ? 'asphalt ' : p.mat ? p.mat + ' ' : '') + p.type;      // a part keeps its form in type, and in mat what it is made of when it isn't wood
 // These can't be built any more. The ones that stand in a saved game work until they are taken down.
 export const FENCES = ['fence', 'wicket'];      // these have a list of their own
-const RETIRED = ['gate', 'pillar'], menu = keys => keys.filter(k => k !== 'swing' && k !== 'ramp' && k !== 'stone stairs' && !FENCES.includes(k) && !RETIRED.includes(formOf(k)));      // the gate has a row of its own, since it fits wood and stone
+const RETIRED = ['gate', 'pillar'], menu = keys => keys.filter(k => k !== 'swing' && k !== 'hatch' && k !== 'ramp' && k !== 'stone stairs' && !FENCES.includes(k) && !RETIRED.includes(formOf(k)));      // the gate has a row of its own, since it fits wood and stone
 export const KINDS = menu(Object.keys(PARTS).filter(k => k === formOf(k))), STONES = menu(Object.keys(PARTS).filter(k => k !== formOf(k))).flatMap(k => k === 'stone door' ? [k, 'leaf'] : [k]);      // the same door fits both
 // A stone foundation that bitumen was poured on. It counts as a stone one everywhere (mat), and has tar as well.
 const TARMAC = ['#3c3e44', '#393b40', '#404248', '#3b3d43'];
 PARTS['asphalt base'] = { ...PARTS['stone base'], name: 'Asphalt foundation', make: { stone: PARTS['stone base'].make.stone.map((list, k) => {
   const [u, v] = [[1, 1], [1, -1], [-1, -1], [-1, 1]][k]; return [...list.filter(([, high, , , y]) => y + high / 2 < BASE - 0.01), [1, 0.06, 1, u * 0.5, BASE - 0.03, v * 0.5, TARMAC[k]]];
 }) } };
-const NOUN = { log: 'log', plank: 'plank', stick: 'stick', stone: 'stone', wool: 'wool' }, count = (n, k) => `${n} ${NOUN[k]}${n === 1 || k === 'wool' ? '' : 's'}`;
+// The same for a stone floor. Its top stays where it was.
+PARTS['asphalt floor'] = { ...PARTS['stone floor'], name: 'Asphalt floor', make: { ...PARTS['stone floor'].make, stone: PARTS['stone floor'].make.stone.map(([bed, [, high, , , y]], k) => [bed, [2, high, bed[2], 0, y, bed[5], TARMAC[k]]]) } };
+const NOUN = { log: 'log', plank: 'plank', stick: 'stick', stone: 'stone', wool: 'wool', iron: 'iron bar' }, count = (n, k) => `${n} ${NOUN[k]}${n === 1 || k === 'wool' ? '' : 's'}`;
 /** What a part is called and needs, by its kind in the menu, or for a part that stands somewhere by the part itself. */
 export const nameOfPart = type => PARTS[typeof type === 'string' ? type : partOf(type)].name;
 /** times: for so many of them. */
@@ -180,7 +185,9 @@ function look(type, have, real) {
   if (!shapes.has(key)) { const list = Object.keys(needs).flatMap(k => real ? make[k].slice(0, have[k] ?? 0) : make[k].slice(have[k] ?? 0)); shapes.set(key, list.length ? shape(list) : null); }
   return shapes.get(key);
 }
-const hungShapes = {}, hung = type => hungShapes[type] ??= shape([WINGS[type]]), frames = {}, frame = type => frames[type] ??= shape([type === 'swing' ? PARTS.swing.make.plank[0] : PARTS.wicket.make.stick[0]]);      // frame: what stands still of a gate
+// tall: the lower one of two gates that open as one. It has no beam over it, and its wing reaches up to the one above.
+WINGS.tall = [...wing, ...boards(8, i => [WING.wide / 8 + 0.002, WALL - WING.high + 0.03, i & 1 ? 0.045 : 0.055, WING.wide * (i + 0.5) / 8, (WALL + WING.high) / 2 + 0.03, 0, WOOD[(i * 2 + 1) % 3]])];
+const hungShapes = {}, hung = type => hungShapes[type] ??= shape([WINGS[type]]), frames = {}, frame = type => frames[type] ??= shape([type === 'tall' ? [post(-1, 0, WALL, 0.15)] : type === 'swing' ? PARTS.swing.make.plank[0] : PARTS.wicket.make.stick[0]]);      // frame: what stands still of a gate
 /** The glass that can go in a finished window wall, one piece for each: two panes on both sides of the upright. */
 const PANE = shape([[[0.98, 0.92, 0.02, 0, 1.44, 0, '#cfeee6'], [0.1, 0.5, 0.024, -0.3, 1.46, 0, '#ffffff'], [0.05, 0.36, 0.024, -0.19, 1.5, 0, '#ffffff']]]), CLEAR = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.34, depthWrite: false });
 const NONE = {}, whole = type => look(type, PARTS[type].needs, true), empty = type => look(type, NONE, false);
@@ -235,10 +242,14 @@ export class Houses {
   }
   /** How high the underside of the next finished floor or roof above a height is, or 99 under the open sky. */
   ceiling(x, z, y) { if (!this.high) return 99; for (let level = 1 / 3; level < LEVELS + 1.1; level = (third(level) + 1) / 3) if (floorOf(level) > y + 0.5) for (const slot of ['floor', 'roof']) { const p = this.has(slot, tile(x), tile(z), level); if (p && this.done(p)) return floorOf(level) - 0.2; } return 99; }
-  /** Pours bitumen on a finished stone foundation. */
+  /** The floors and roofs around a place that keep the rain off, as { x0, x1, z0, z1, y }. */
+  covers(x, z, far) { return this.list.filter(p => Math.abs(p.x - x) < far && Math.abs(p.z - z) < far && (PARTS[p.type].slot === 'floor' || PARTS[p.type].slot === 'roof') && this.done(p)).map(p => ({ x0: p.x - 1, x1: p.x + 1, z0: p.z - 1, z1: p.z + 1, y: floorOf(p.level) - 0.1 })); }
+  /** The foundation or the floor that one sees from above at a place. from: how high who looks stands. */
+  slabAt(x, z, from) { const y = groundAt(x, z, from); if (y < 0.1) return null; const level = Math.max(0, third((y - BASE) / STOREY) / 3); return level || !this.raised(tile(x), tile(z)) ? this.slab(tile(x), tile(z), level) : null; }
+  /** Pours bitumen on a finished stone foundation or stone floor. */
   tar(p) { p.tar = true; this.settle(); }
-  /** Shows which foundation would be covered, or none. */
-  mark(p) { this.lid ??= (() => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 0.04, 2), GHOST); this.scene.add(m); return m; })(); this.lid.visible = !!p; if (p) this.lid.position.set(p.x, BASE + 0.03, p.z); }
+  /** Shows which foundation or floor would be covered, or none. */
+  mark(p) { this.lid ??= (() => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 0.04, 2), GHOST); this.scene.add(m); return m; })(); this.lid.visible = !!p; if (p) this.lid.position.set(p.x, floorOf(p.level) + 0.03, p.z); }
   /** What one can stand on in a tile at a level. */
   slab(x, z, level, without) { return level ? this.has('floor', x, z, level, without) : this.has('base', x, z, 0, without); }
   bearing(x, z, level, without) { const p = this.has('wall', x, z, level, without); return p && p.type !== 'low' && p.type !== 'gable' && !FENCES.includes(p.type) ? p : null; }
@@ -249,7 +260,12 @@ export class Houses {
   /** How high the foot of a part is. A fence stands on the ground, a fence gate also on a foundation, and it comes up when one is laid under it. */
   foot({ type, x, z, level }) { return type === 'fence' || type === 'wicket' && !level && !sides(x, z).some(([a, b]) => this.slab(a, b, 0)) ? 0 : floorOf(level); }
   /** How much of its height a part has: a fence gate on a foundation is lower than on the ground. */
-  tall(p) { return p.type === 'wicket' && this.foot(p) > 0 ? LOW / YARD : 1; }
+  tall(p) { return p.type === 'wicket' && this.foot(p) > 0 ? LOW / YARD : this.shallow(p) ? LOW / RISE : 1; }
+  /** Whether a roof or a gable climbs less than usual, because it ends at a flat roof that lies on a low wall. */
+  shallow({ type, x, z, level, q }) {
+    if (type === 'roof') { const [dx, dz] = ahead(q); return between(level) || !!this.has('floor', x + dx * 2, z + dz * 2, level + 1 / 3) || !!this.has('roof', x + dx * 2, z + dz * 2, level + 1 / 3); }      // or because the roof goes on above it, as on a barn
+    if (type === 'gable') { if (between(level)) return true; const [dx, dz] = [[1, 0], [0, -1], [-1, 0], [0, 1]][q]; return this.has('wall', x + dx * 2, z + dz * 2, level)?.type === 'low'; } return false;
+  }
   /** Whether something holds a part up there. without: a part to leave out. */
   held(type, x, z, level, without) {
     const { slot } = PARTS[type], onWall = (x, z) => around(x, z).some(([a, b]) => this.under(a, b, level, without)) || corners(x, z).some(([a, b]) => this.has('pillar', a, b, level - 1, without));
@@ -259,17 +275,17 @@ export class Houses {
     if (slot === 'door') return this.has('wall', x, z, level, without)?.type === 'door';
     if (slot === 'pillar') return level > 0 && !!this.has('pillar', x, z, level - 1, without) || corners(x, z).some(([a, b]) => this.slab(a, b, level, without));
     if (slot === 'stairs') return !!this.slab(x, z, level, without);
-    return level > 0 && (onWall(x, z) || [[x - 2, z], [x + 2, z], [x, z - 2], [x, z + 2]].some(([a, b]) => (this.has('floor', a, b, level, without) || slot === 'roof' && this.has('roof', a, b, level, without)) && onWall(a, b)) || slot === 'roof' && !!this.has('floor', x, z, level, without));
+    return level > 0 && (onWall(x, z) || [[x - 2, z], [x + 2, z], [x, z - 2], [x, z + 2]].some(([a, b]) => (this.has('floor', a, b, level, without) || slot === 'roof' && this.has('roof', a, b, level, without)) && onWall(a, b)) || slot === 'roof' && (between(level) || !!this.has('floor', x, z, level, without)) || slot === 'floor' && level > 1 && [0, 1, 2, 3].some(q => { const [dx, dz] = ahead(q), r = this.has('roof', x - dx * 2, z - dz * 2, level - 1 / 3, without); return r?.q === q && around(r.x, r.z).some(([a, b]) => this.under(a, b, r.level, without)); }) || slot === 'floor' && !!this.spans?.(x, z, level));      // spans: whether the roof of a warehouse or a garage goes over there, which needs nothing below it
   }
   /** Whether another wall or fence on the ground floor ends where one at an edge would. */
   touches(x, z) { return (odd(x) ? [[x - 1, z], [x + 1, z]] : [[x, z - 1], [x, z + 1]]).some(([a, b]) => around(a, b).some(([u, v]) => (u !== x || v !== z) && this.has('wall', u, v, 0))); }
   /** The box around a part: { x0, x1, y0, y1, z0, z1 }. */
   box(p) {
     const y = this.foot(p), { slot } = PARTS[p.type];
-    if (slot === 'wall') { const high = p.type === 'low' ? LOW : FENCES.includes(p.type) ? YARD * this.tall(p) : p.type === 'gable' ? RISE : WALL, wx = odd(p.x) ? 1 : 0.08, wz = odd(p.x) ? 0.08 : 1; return { x0: p.x - wx, x1: p.x + wx, y0: y, y1: y + high, z0: p.z - wz, z1: p.z + wz }; }
+    if (slot === 'wall') { const high = p.type === 'low' ? LOW : FENCES.includes(p.type) ? YARD * this.tall(p) : p.type === 'gable' ? RISE * this.tall(p) : WALL, wx = odd(p.x) ? 1 : 0.08, wz = odd(p.x) ? 0.08 : 1; return { x0: p.x - wx, x1: p.x + wx, y0: y, y1: y + high, z0: p.z - wz, z1: p.z + wz }; }
     if (slot === 'door') { const wx = odd(p.x) ? 0.46 : 0.06, wz = odd(p.x) ? 0.06 : 0.46; return { x0: p.x - wx, x1: p.x + wx, y0: y, y1: y + 2.1, z0: p.z - wz, z1: p.z + wz }; }
     if (slot === 'pillar') return { x0: p.x - 0.14, x1: p.x + 0.14, y0: y, y1: y + WALL, z0: p.z - 0.14, z1: p.z + 0.14 };
-    const [low, high] = { base: [-BASE, 0], floor: [-0.2, 0], stairs: [0, p.type === 'ramp' ? LOW : STOREY], roof: [-0.1, RISE + 0.1] }[slot]; return { x0: p.x - 1, x1: p.x + 1, y0: y + low, y1: y + high, z0: p.z - 1, z1: p.z + 1 };
+    const [low, high] = { base: [-BASE, 0], floor: [-0.2, 0], stairs: [0, p.type === 'ramp' ? LOW : STOREY], roof: [-0.1, RISE * (slot === 'roof' ? this.tall(p) : 1) + 0.1] }[slot]; return { x0: p.x - 1, x1: p.x + 1, y0: y + low, y1: y + high, z0: p.z - 1, z1: p.z + 1 };
   }
   /** Why a part can't be there, or null. things: what lies or grows around, { x, z }. */
   check(type, x, z, level, things) {
@@ -353,19 +369,19 @@ export class Houses {
     this.settle();
   }
 
-  /** Why a preset can't be there, or null. A wall that a neighbour already has is shared, and so are foundations that are there: of stone for a stone home, of either kind for a wooden one. */
-  checkHome(plan, x, z, turn, things, mat) {
+  /** Why a preset can't be there, or null. A wall that a neighbour already has is shared, with or without a window, and so are foundations that are there: of stone for a stone home, of either kind for a wooden one. */
+  checkHome(plan, x, z, turn, things, mat, name = 'stone home') {
     const { parts } = placeHome(plan, x, z, turn), bases = parts.filter(p => p.type === 'base');
     for (const p of bases) {
       const there = this.has('base', p.x, p.z, 0); if (!there) continue;
-      if (mat && there.mat !== mat) return 'A stone home needs stone foundations, there are wooden ones here';
+      if (mat && there.mat !== mat) return `A ${name} needs stone foundations, there are wooden ones here`;
       const inside = (o, r) => Math.abs(o.x - p.x) < 1 + r && Math.abs(o.z - p.z) < 1 + r;
       if (obstaclesNear(p.x, p.z).some(o => !o.house && inside(o, o.pole ? -0.1 : o.r)) || things.some(o => inside(o, 0.12))) return 'Something is in the way';
       if (this.raised(p.x, p.z) || this.has('floor', p.x, p.z, 1) || bases.some(o => Math.abs(o.x - p.x) + Math.abs(o.z - p.z) === 2 && this.has('wall', (o.x + p.x) / 2, (o.z + p.z) / 2, 0))) return 'There is something else already';
     }
     for (const p of parts) {
       const { slot } = PARTS[p.type], there = this.has(slot, p.x, p.z, p.level);
-      if (there) { if (slot === 'base' || slot === 'door' || slot === 'pillar') continue; if (slot === 'wall' && (p.level ? there.type === 'gable' : there.type === p.type || p.type === 'wall' && this.bearing(p.x, p.z, 0))) continue; return 'There is something else already'; }
+      if (there) { if (slot === 'base' || slot === 'door' || slot === 'pillar') continue; if (slot === 'wall' && (there.type === p.type || there.type === 'gable' && p.type === 'low' || (p.type === 'wall' || p.type === 'window') && this.bearing(p.x, p.z, p.level))) continue; return 'There is something else already'; }
       if (slot === 'base') { const no = this.check('base', p.x, p.z, 0, things); if (no) return no; }
       else if (slot === 'wall' && !p.level) { const b = this.box(p); if (obstaclesNear(p.x, p.z).some(o => !o.house && !cornered(o) && Math.hypot(Math.max(0, b.x0 - o.x, o.x - b.x1), Math.max(0, b.z0 - o.z, o.z - b.z1)) < o.r - 0.04)) return 'Something is in the way'; }
     }
@@ -373,9 +389,21 @@ export class Houses {
   }
   /** Puts down the blueprints of a preset. set: a number that they share, so that they can be taken away together while nothing has been brought. under: what missing foundations are made of, 'stone' or undefined. */
   layHome(plan, mat, x, z, turn, set, under = mat) {
-    for (const p of placeHome(plan, x, z, turn).parts) if (!this.has(PARTS[p.type].slot, p.x, p.z, p.level)) this.join({ ...p, mat: p.type === 'leaf' ? undefined : p.type === 'base' ? under : mat, set });
+    for (const p of placeHome(plan, x, z, turn).parts) if (!this.has(PARTS[p.type].slot, p.x, p.z, p.level)) this.join({ ...p, mat: p.type === 'leaf' ? undefined : p.type === 'base' ? under : plan.mixed ? p.mat : mat, set });
     this.settle();
   }
+  /** Turns a preset that stands into a newer plan of it: parts that both have stay as they are. things: what lies on the ground. Gives whether there was room. What the player built there gives way to the new parts, and blueprints there are finished too. */
+  relay(plan, x, z, turn, set, things, mat) {
+    const { parts } = placeHome(plan, x, z, turn), key = p => keyOf(PARTS[p.type].slot, p.x, p.z, p.level), old = this.list.filter(p => p.set === set), want = new Map(parts.map(p => [key(p), p])), whole = old.every(p => this.done(p)); if (!plan.mixed) for (const p of parts) if (mat && p.type !== 'leaf') p.mat = mat;
+    if (plan.mixed && parts.some(p => p.type === 'base' && (this.has('base', p.x, p.z, 0) ? this.has('base', p.x, p.z, 0).mat !== 'stone' : this.check('base', p.x, p.z, 0, things)))) return false;
+    this.removeAll(old.filter(p => p.type !== 'base' && (want.get(key(p))?.type !== p.type || want.get(key(p)).mat !== p.mat)));
+    this.removeAll(this.list.filter(p => { if (p.set === set) return false; const w = want.get(key(p)); if (w && whole && !this.done(p)) return true; if (p.type === 'base') return false; return w ? w.type !== p.type || w.mat !== p.mat : p.type === 'low' && p.level % 1 !== 0 && want.has(keyOf('wall', p.x, p.z, Math.floor(p.level))); }));
+    for (const p of parts) { const there = this.has(PARTS[p.type].slot, p.x, p.z, p.level); if (there && (p.type === 'roof' || p.type === 'gable')) there.q = p.q; }
+    for (const p of parts) if (!this.has(PARTS[p.type].slot, p.x, p.z, p.level)) { const o = { ...p, set }; this.join({ ...o, ...(whole && PARTS[partOf(o)].needs) }); }
+    this.settle(); return true;
+  }
+  /** Takes foundations away that nothing rests on any more. */
+  shrink(bases) { this.removeAll(bases.filter(p => !this.list.some(o => o !== p && this.held(o.type, o.x, o.z, o.level) && !this.held(o.type, o.x, o.z, o.level, p)))); }
   /** The parts that were placed together with one, or null once something was brought to one of them. */
   whole(p) { const all = p.set ? this.list.filter(o => o.set === p.set) : []; return all.length && all.every(o => !(o.log + o.plank + o.stick + o.stone)) ? all : null; }
   removeAll(parts) { for (const p of parts) { this.undress(p); this.at.delete(keyOf(PARTS[p.type].slot, p.x, p.z, p.level)); this.seeThrough.delete(p); } this.list = this.list.filter(p => !parts.includes(p)); this.settle(); }
@@ -402,7 +430,7 @@ export class Houses {
   reach(pos, ready) {
     return this.list.filter(p => {
       if (Math.abs(p.x - pos.x) > 3.2 || Math.abs(p.z - pos.z) > 3.2 || this.done(p) !== ready) return false;
-      const b = this.box(p); return Math.hypot(Math.max(0, b.x0 - pos.x, pos.x - b.x1), Math.max(0, b.z0 - pos.z, pos.z - b.z1)) < 1.8 && b.y0 < pos.y + 3.5 && b.y1 > pos.y - 1;
+      const b = this.box(p); return Math.hypot(Math.max(0, b.x0 - pos.x, pos.x - b.x1), Math.max(0, b.z0 - pos.z, pos.z - b.z1)) < 1.8 && b.y0 < pos.y + (p.set && !ready ? 9 : 3.5) && b.y1 > pos.y - 1;      // what is missing high up in a preset is reached from below
     });
   }
   /** Finished walls close by, for what hangs on them: { x, z, y: the floor, key, plain: whether it is a whole wall }. */
@@ -428,15 +456,24 @@ export class Houses {
     if (p.type !== 'swing' && p.type !== 'wicket') return null; const a = p.q * QUARTER, o = this.has('wall', Math.round(p.x + Math.cos(a) * 2), Math.round(p.z - Math.sin(a) * 2), p.level);
     return o?.type === p.type && this.done(o) && (o.q + 2) % 4 === p.q && !o.open === !p.open ? o : null;
   }
-  /** Opens a door away from who opens it, or closes it. Gives the reason when it can't close. things: what lies around. */
+  /** The gates above and below one, which open along with it as one high gate, when there is no floor between them. It is in the list too. */
+  column(p) {
+    const out = [p]; if (p.type !== 'swing') return out;
+    for (const way of [-1, 1]) for (let l = p.level; ; l += way) {
+      const o = this.has('wall', p.x, p.z, l + way), between = Math.max(l, l + way);
+      if (o?.type !== 'swing' || !this.done(o) || o.q !== p.q || !o.open !== !p.open || sides(p.x, p.z).some(([a, b]) => this.has('floor', a, b, between))) break; out.push(o);
+    }
+    return out;
+  }
+  /** Opens a door away from who opens it, or closes it. The gates of a garage always open to the outside, see within, which is set from there. Gives the reason when it can't close. things: what lies around. */
   turnDoor(p, pos, things) {
-    const other = this.twin(p), all = other ? [p, other] : [p], big = p.type !== 'leaf', way = big ? 'gateway' : 'doorway';
+    const other = this.twin(p), all = (other ? [p, other] : [p]).flatMap(o => this.column(o)), from = this.within?.(p) ?? pos, big = p.type !== 'leaf', way = big ? 'gateway' : 'doorway';
     for (const o of all) o.by = false; if (p.open) {
-      const y = this.foot(p), inside = (o, r) => all.some(p => { const { along, across } = this.own(p, o); return Math.abs(along) < (big ? 1 : 0.5) + r && Math.abs(across) < 0.07 + r && Math.abs((o.y ?? y) - y) < 1.5; });
+      const y = Math.min(...all.map(o => this.foot(o))), inside = (o, r) => all.some(p => { const { along, across } = this.own(p, o); return Math.abs(along) < (big ? 1 : 0.5) + r && Math.abs(across) < 0.07 + r && Math.abs((o.y ?? y) - y) < 1.5; });
       if (inside(pos, 0.28)) return `Step out of the ${way} first`; if (things.some(o => o.look && inside({ x: o.x, z: o.z }, 0.3))) return `An animal stands in the ${way}`; if (things.some(o => !o.look && inside(o, 0.08))) return `Something lies in the ${way}`;
-      if (big && !p.level && all.some(p => obstaclesNear(p.x, p.z).some(o => !o.house && (o.low ?? 0) < 2 && inside({ x: o.x, z: o.z }, o.r)))) return `Something stands in the ${way}`;
+      if (big && all.some(p => !p.level) && all.some(p => obstaclesNear(p.x, p.z).some(o => !o.house && (o.low ?? 0) < 2 && inside({ x: o.x, z: o.z }, o.r)))) return `Something stands in the ${way}`;
       for (const o of all) o.open = 0;
-    } else for (const o of all) o.open = this.own(o, pos).across > 0 ? 1 : -1;
+    } else for (const o of all) o.open = this.own(o, from).across > 0 ? 1 : -1;
     this.settle(); return null;
   }
   /** Swings the doors that are on their way. walkers: the bodies of the workers, who open fence gates on their way and close them again. animals: who a gate doesn't close on. */
@@ -485,11 +522,11 @@ export class Houses {
         else doors.push({ x: e.x, z: e.z, tile: e.tile, door: e.door });
       }
       const list = all.flatMap(r => r.tiles), n = list.length, home = { tiles: list, doors, hires: 0, open: first.open, name: n >= 4 ? 'Family home' : 'Small home', walls: first.walls, problem: first.gap && !first.hole ? 'The doorway needs a door' : first.open ? 'The home is not closed all around yet' : first.bare ? 'The home needs a roof' : !doors.length ? 'The home needs a door to the outside' : n < 2 ? 'This is too small for a home. It needs two foundations' : null };
-      if (!home.problem) home.hires = n >= 4 ? 2 : 1; for (const t of list) t.home = home; out.push(home);
+      if (!home.problem) home.hires = this.penned?.(list[0].x, list[0].z) ? 0 : n >= 4 ? 2 : 1; for (const t of list) t.home = home; out.push(home);
     }
     this.homeTiles = tiles; return this.found = out;
   }
-  homeAt(x, z) { this.homes; return this.homeTiles.get(tile(x) + ',' + tile(z))?.home ?? null; }
+  homeAt(x, z) { if (this.penned?.(x, z)) return null; this.homes; return this.homeTiles.get(tile(x) + ',' + tile(z))?.home ?? null; }
 
   // ---------- walking in it ----------
   /** After a change: draws it again and tells the rest of the world where it is. */
@@ -501,12 +538,12 @@ export class Houses {
       const { slot } = PARTS[p.type];
       if (slot === 'wall' || slot === 'door') for (const [a, b, low, high] of p.open ? PARTS[p.type].solid.slice(1) : PARTS[p.type].solid) {      // the first one is what opens
         const y = this.foot(p), [c, s] = [[1, 0], [0, -1], [-1, 0], [0, 1]][p.q], m = [a * c, b * c].sort((u, v) => u - v), n = [a * s, b * s].sort((u, v) => u - v), t = THICK / 2 + 0.01;
-        this.walls.push({ x0: p.x + m[0] - (c ? 0 : t), x1: p.x + m[1] + (c ? 0 : t), z0: p.z + n[0] - (s ? 0 : t), z1: p.z + n[1] + (s ? 0 : t), y0: y + low, y1: y + high * this.tall(p), over: high < STOREY + 0.05 && ends.has([p.x, p.z, p.level].join()), gate: p.type === 'wicket' && b === 1, rails: FENCES.includes(p.type) });      // over: a wall right behind the top of stairs, which one steps over
+        this.walls.push({ x0: p.x + m[0] - (c ? 0 : t), x1: p.x + m[1] + (c ? 0 : t), z0: p.z + n[0] - (s ? 0 : t), z1: p.z + n[1] + (s ? 0 : t), y0: y + low, y1: y + high * this.tall(p), over: high < STOREY + 0.05 && ends.has([p.x, p.z, p.level].join()), gate: p.type === 'wicket' && b === 1, rails: FENCES.includes(p.type), pass: (p.type === 'swing' || (p.type === 'door' || p.type === 'leaf') && (this.guests?.(p) || this.stable?.(p))) && !p.level ? this.has('door', p.x, p.z, 0) ?? p : undefined });      // pass: a gate, or a door that workers go through, because it isn't one of a home. guests: set from outside. over: a wall right behind the top of stairs, which one steps over
       } else if (slot === 'pillar') { const b = this.box(p); this.walls.push(b); } else if (slot !== 'roof') { const k = key(p.x, p.z); if (!slabs.has(k)) slabs.set(k, []); slabs.get(k).push(p); }
     }
     // Round shapes for everything that isn't the player: carts, things that are placed, falling trees.
     const round = [];
-    for (const w of this.walls) { const long = Math.max(w.x1 - w.x0, w.z1 - w.z0), n = Math.max(1, Math.ceil(long / 0.3)); if (w.y0 % STOREY < 2 || w.y1 - w.y0 > 0.6) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; round.push({ x: w.x1 - w.x0 > 0.3 ? w.x0 + (w.x1 - w.x0) * t : (w.x0 + w.x1) / 2, z: w.z1 - w.z0 > 0.3 ? w.z0 + (w.z1 - w.z0) * t : (w.z0 + w.z1) / 2, r: 0.1, low: w.y0, top: w.y1, house: true, gate: w.gate, rails: w.rails }); } }
+    for (const w of this.walls) { const long = Math.max(w.x1 - w.x0, w.z1 - w.z0), n = Math.max(1, Math.ceil(long / 0.3)); if (w.y0 % STOREY < 2 || w.y1 - w.y0 > 0.6) for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; round.push({ x: w.x1 - w.x0 > 0.3 ? w.x0 + (w.x1 - w.x0) * t : (w.x0 + w.x1) / 2, z: w.z1 - w.z0 > 0.3 ? w.z0 + (w.z1 - w.z0) * t : (w.z0 + w.z1) / 2, r: 0.1, low: w.y0, top: w.y1, house: true, gate: w.gate, rails: w.rails, pass: w.pass }); } }
     for (const p of this.list) {
       if (p.type === 'base' && !this.done(p)) for (const a of [-0.5, 0.5]) for (const b of [-0.5, 0.5]) round.push({ x: p.x + a, z: p.z + b, r: 0.5, low: 0, top: 0.4, house: true });
       if (p.type === 'stairs') { const [dx, dz] = ahead(p.q); for (const t of [-0.7, 0, 0.7]) round.push({ x: p.x + dx * t, z: p.z + dz * t, r: 0.6, low: floorOf(p.level), top: floorOf(p.level) + 1.3 + t * 1.3, house: true }); }
@@ -532,7 +569,7 @@ export class Houses {
   // ---------- animals ----------
   /** Whether an animal can't cross an edge between two tiles. sly: one that slips through fences and jumps over low walls. */
   barred(x, z, sly = false) {
-    const p = this.at.get(keyOf('wall', x, z, 0)); if (!p || p.type === 'gate' || !this.done(p) || sly && (p.type === 'low' || FENCES.includes(p.type))) return false; if (p.type in HUNG) return !p.open;
+    const p = this.at.get(keyOf('wall', x, z, 0)); if (!p || p.type === 'gate' || !this.done(p) || sly && (p.type === 'low' || FENCES.includes(p.type))) return false; if (p.type in HUNG || p.type === 'hatch') return !p.open;
     if (p.type === 'door') { const d = this.has('door', x, z, 0); return !!d && this.done(d) && !d.open; } return true;
   }
   /** Whether walls or fences are on the straight line between two places. */
@@ -598,8 +635,8 @@ export class Houses {
   refresh() {
     const sets = new Map(), put = (type, state, p) => { const k = type + state; if (!sets.has(k)) sets.set(k, { type, state, list: [] }); sets.get(k).list.push(p); };
     for (const p of this.list) {
-      this.undress(p); const key = partOf(p), n = Object.keys(PARTS[key].needs).reduce((s, k) => s + p[k], 0);
-      if (this.done(p)) { const state = this.seeThrough.has(p) ? 'sheer' : 'whole'; put(key, state, p); if (p.type === 'base' && p.mat) put('block', 'shade', p); if (p.glass) put('pane', 'clear', p); if (key === 'swing' || key === 'wicket') put(key + ' wing', state, p); } else if (!n) put(key, 'ghost', p);
+      this.undress(p); const key = partOf(p), open = key === 'swing' && this.column(p).some(o => o.level > p.level), n = Object.keys(PARTS[key].needs).reduce((s, k) => s + p[k], 0);      // open: a gate with one above that opens along with it has no beam over it
+      if (this.done(p)) { const state = this.seeThrough.has(p) ? 'sheer' : 'whole'; put(open ? 'tall' : key, state, p); if (p.type === 'base' && p.mat) put('block', 'shade', p); if (p.glass) put('pane', 'clear', p); if (key === 'swing' || key === 'wicket') put((open ? 'tall' : key) + ' wing', state, p); } else if (!n) put(key, 'ghost', p);
       else p.meshes = [true, false].map(real => { const m = new THREE.Mesh(look(key, p, real), real ? solid : GHOST); m.castShadow = m.receiveShadow = real; this.pose(p, m); m.updateMatrix(); this.group.add(m); return m; });
     }
     this.leaves = this.list.filter(p => p.type in HUNG && this.done(p));
@@ -609,13 +646,13 @@ export class Houses {
       let m = this.pools.get(k);
       if (!m || m.instanceMatrix.count < list.length) {
         if (m) { this.group.remove(m); m.dispose(); }
-        m = new THREE.InstancedMesh(state === 'clear' ? PANE : state === 'shade' ? BLOCK : state === 'ghost' ? empty(type) : type === 'leaf' ? hung('leaf') : type.endsWith(' wing') ? hung(type.split(' ')[0]) : type === 'swing' || type === 'wicket' ? frame(type) : type.endsWith('base') && state === 'whole' ? bare(type) : whole(type), state === 'clear' ? CLEAR : state === 'shade' ? UNSEEN : state === 'ghost' ? GHOST : state === 'sheer' ? sheer : solid, Math.max(16, list.length * 2)); m.castShadow = state !== 'ghost' && state !== 'clear' && !(state === 'whole' && /(stone|asphalt) base/.test(type)); m.receiveShadow = state === 'whole'; this.pools.set(k, m); this.group.add(m);
+        m = new THREE.InstancedMesh(state === 'clear' ? PANE : state === 'shade' ? BLOCK : state === 'ghost' ? empty(type) : type === 'leaf' ? hung('leaf') : type.endsWith(' wing') ? hung(type.split(' ')[0]) : type === 'swing' || type === 'wicket' || type === 'tall' ? frame(type) : type.endsWith('base') && state === 'whole' ? bare(type) : whole(type), state === 'clear' ? CLEAR : state === 'shade' ? UNSEEN : state === 'ghost' ? GHOST : state === 'sheer' ? sheer : solid, Math.max(16, list.length * 2)); m.castShadow = state !== 'ghost' && state !== 'clear' && !(state === 'whole' && /(stone|asphalt) base/.test(type)); m.receiveShadow = state === 'whole'; this.pools.set(k, m); this.group.add(m);
       }
       if ((type === 'leaf' || type.endsWith(' wing')) && state !== 'ghost') { m.frustumCulled = false; list.forEach((p, i) => { p.leaf = [m, i]; this.hang(p, m, i); }); m.count = list.length; m.visible = m.instanceMatrix.needsUpdate = true; continue; }
       list.forEach((p, i) => { this.pose(p, o); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.count = list.length; m.visible = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
     }
   }
-  pose(p, m) { m.position.set(p.x, p.type === 'base' ? 0 : this.foot(p) + (p.type === 'roof' && (p.x + p.z) % 4 ? OVER : 0), p.z); m.rotation.set(0, p.type === 'base' || p.type === 'floor' ? 0 : p.q * QUARTER, 0); m.scale.y = this.tall(p); }
+  pose(p, m) { m.position.set(p.x, p.type === 'base' ? 0 : this.foot(p) + (p.type === 'roof' && (p.x + p.z) % 4 ? OVER : p.type === 'gable' && this.shallow(p) ? 0.04 : 0), p.z); m.rotation.set(0, p.type === 'base' || p.type === 'floor' ? 0 : p.q * QUARTER, 0); m.scale.y = this.tall(p); }
   /** Makes what is between the camera and the player see-through. */
   clear(eye, to) {
     const now = new Set(), d = [to.x - eye.x, to.y - eye.y, to.z - eye.z], from = [eye.x, eye.y, eye.z];
@@ -645,20 +682,89 @@ function homePlan(rows) {
   parts.push(...porch(rows[0] + 1)); return { parts, beds, racks, size: [4, depth * 2 + 2] };
 }
 export const HOMES = { small: { name: 'Small home', hires: 1, ...homePlan([-1]) }, family: { name: 'Family home', hires: 2, ...homePlan([0, -2]) } };
+/** A warehouse, a preset like the homes, but some of its parts are of stone and some of wood: [form, x, z, level, q, 'stone' or nothing]. Its front is along +z too, and open over its whole length. The floor is raised by a low wall,
+ *  so that it is about as high as the bed of a truck: trucks stand along the front, on a lane of foundations, or with their back against it. Ramps for the forklift go up at both sides, from x = 12 to 8 and from -14 to -10.
+ *  floor: how high that is. edge, back: where the floor ends at the front and at the back wall. left, right: and at the sides. top: the storey of the roof. */
+export const HALL = (() => {
+  const S = 'stone', parts = [], add = (...p) => parts.push(p), xs = [-9, -7, -5, -3, -1, 1, 3, 5, 7], zs = [-9, -7, -5, -3, -1, 1, 3], way = z => z === -1 || z === 1;
+  for (const x of xs) for (const z of [...zs, 5, 7]) add('base', x, z, 0, 0, S); for (const x of [-13, -11, 9, 11]) for (const z of [-1, 1]) add('base', x, z, 0, 0, S);
+  for (const z of zs) for (const x of way(z) ? [-10, -6, 0, 6, 8] : [-6, 0, 6]) add('low', x, z, 0, 1, S); for (const x of xs) add('low', x, 4, 0, 0, S);
+  for (const x of xs) add('wall', x, -10, 0, 0, S); for (const z of zs) if (!way(z)) for (const x of [-10, 8]) add('wall', x, z, 0, 1, S);
+  for (const x of xs) for (const z of zs) add('floor', x, z, 1 / 3, 0, S); for (const z of [-1, 1]) { add('ramp', 9, z, 0, 3, S); add('ramp', -11, z, 0, 1, S); }
+  for (const x of xs) add('wall', x, -10, 1, 0, S); for (const z of zs) for (const x of [-10, 8]) add(way(z) ? 'gate' : 'wall', x, z, 1, 1, S);
+  for (const x of xs) add([-7, -3, 1, 5].includes(x) ? 'window' : 'wall', x, -10, 2, 0); for (const z of zs) for (const x of [-10, 8]) add(z === -7 || z === -3 || z === 1 ? 'window' : 'wall', x, z, 2, 1);
+  for (const x of xs) add('gate', x, 4, 2, 0);
+  for (const x of xs) for (const z of zs) add('floor', x, z, 3, 0);
+  return { name: 'Warehouse', mixed: true, parts, beds: [], racks: [], size: [26, 18], floor: BASE + LOW, edge: 4, back: -10, left: -10, right: 8, top: 3 };
+})();
+/** A restaurant: a hall of 6 by 10 metres with a door at the front and a wide opening at the back, where a forklift brings food. The roof climbs from both sides to a flat one in the middle. All of its parts are of wood or of stone. Kitchen and tables are in diners.js. */
+export const DINER = (() => {
+  const parts = [], add = (...p) => parts.push(p), xs = [-2, 0, 2], zs = [-4, -2, 0, 2, 4];
+  for (const x of xs) for (const z of zs) add('base', x, z, 0, 0); for (const x of xs) { add(x ? 'window' : 'door', x, 5, 0, 0); add(['window', 'wall', 'gate'][x / 2 + 1], x, -5, 0, 0); }
+  for (const z of [-5, 5]) { for (const x of [-2, 2]) add('gable', x, z, 1, x < 0 ? 0 : 2); add('low', 0, z, 1, 0); }
+  add('leaf', 0, 5, 0, 0); for (const z of zs) { for (const x of [-2, 2]) add('roof', x, z, 1, x < 0 ? 1 : 3); add('floor', 0, z, 4 / 3, 0); }
+  for (const z of zs) for (const x of [-3, 3]) add(Math.abs(z) === 2 ? 'window' : 'wall', x, z, 0, 1);
+  return { name: 'Restaurant', parts, beds: [], racks: [], size: [6, 10], shallow: true };
+})();
+/** The garages, presets as well: stone below, wood above. Their lanes run along z, with a pair of gates in front of each, which are two storeys high in the bigger ones and always open to the outside.
+ *  w, l: how wide and long. lanes: the middles of the lanes. shelves: where parts racks hang on the walls, [x, z, turn]. through: gates at the back too. top: the storey of the flat roof, or none for a roof that climbs from both sides. */
+export const GARAGES = (() => {
+  const S = 'stone', row = n => Array.from({ length: n / 2 }, (_, i) => i * 2 + 1 - n / 2), make = ({ name, w, l, lanes, high, through, shelves = [], light }) => {
+    const parts = [], add = (...p) => parts.push(p), xs = row(w), zs = row(l), at = x => lanes.findIndex(m => Math.abs(m - x) === 1);
+    for (const x of xs) for (const z of zs) add('base', x, z, 0, 0, S);
+    for (let level = 0; level < high; level++) {
+      const mat = level ? undefined : S, side = i => light(level, i) ? 'window' : 'wall';
+      for (const x of xs) for (const z of [l / 2, -l / 2]) { const m = at(x); if (m >= 0 && (z > 0 || through)) add('swing', x, z, level, x < lanes[m] ? 0 : 2); else add(level && xs.indexOf(x) % 2 ? 'window' : 'wall', x, z, level, 0, mat); }
+      zs.forEach((z, i) => { for (const x of [-w / 2, w / 2]) add(side(i), x, z, level, 1, mat); });
+    }
+    if (high > 1) for (const x of xs) for (const z of zs) add('floor', x, z, high, 0);
+    else {
+      const e = w / 2 - 1; for (const z of [l / 2, -l / 2]) { for (const x of [-e, e]) add('gable', x, z, high, x < 0 ? 0 : 2); for (const x of xs) if (Math.abs(x) < e) add('low', x, z, high, 0); }
+      for (const z of zs) { for (const x of [-e, e]) add('roof', x, z, high, x < 0 ? 1 : 3); for (const x of xs) if (Math.abs(x) < e) add('floor', x, z, high + 1 / 3, 0); }
+    }
+    return { name, mixed: true, parts, beds: [], racks: [], shelves, size: [w, l], lanes, through: !!through, top: high > 1 ? high : 0, shallow: high === 1 };
+  };
+  return {
+    small: make({ name: 'Small garage', w: 8, l: 10, lanes: [0], high: 1, light: (_, i) => i === 3, shelves: [-4, -2, 0].flatMap(z => [[-4, z, QUARTER], [4, z, -QUARTER]]) }),
+    medium: make({ name: 'Medium garage', w: 12, l: 10, lanes: [-4, 0, 4], high: 2, light: (level, i) => i % 2 === 1, shelves: [-5, -3, -1, 1, 3, 5].map(x => [x, -5, 0]) }),
+    big: make({ name: 'Big garage', w: 20, l: 20, lanes: [-8, -4, 0, 4, 8], high: 2, through: true, light: (level, i) => i % 3 === 1 }),
+  };
+})();
+/** The barn and the coop, see barns.js: on stone foundations, and wood above. Their front is along +z.
+ *  walls: how far the building reaches to both sides, to the back and to the front, where a coop has a fenced run on the ground. run: the middles of the tiles of that. troughs: [kind, x, z, turn]. */
+export const BARNS = (() => {
+  const S = 'stone', plan = name => { const parts = []; return { name, mixed: true, parts, beds: [], racks: [], add: (...p) => parts.push(p) }; }, barn = plan('Barn'), coop = plan('Coop');
+  {
+    const { add } = barn, xs = [-5, -3, -1, 1, 3, 5], top = a => 1 + (5 - a) / 6;      // top: at which level the roof begins that far from the middle: it climbs a third of a storey with every tile
+    for (const x of xs) for (const z of xs) { add('base', x, z, 0, 0, S); add('roof', x, z, top(Math.abs(x)), x < 0 ? 1 : 3); }
+    for (const z of [6, -6]) for (const x of xs) { const a = Math.abs(x); if (a === 1) add('swing', x, z, 0, x < 0 ? 0 : 2); else add(a === 3 ? 'window' : 'wall', x, z, 0, 0); for (let l = 1; l < top(a) - 0.1; l += 1 / 3) add('low', x, z, l, 0); add('gable', x, z, top(a), x < 0 ? 0 : 2); }
+    for (const z of xs) { for (const x of [-6, 6]) add(Math.abs(z) === 3 ? 'window' : 'wall', x, z, 0, 1); for (const x of [-2, 2]) if (Math.abs(z) === 3) add('wicket', x, z, 0, z < 0 ? 1 : 3); else add('low', x, z, 0, 1); }
+    for (const x of [-5, -3, 3, 5]) add('low', x, 0, 0, 0);
+    Object.assign(barn, { size: [12, 12], walls: [6, -6, 6], run: [], troughs: [-1, 1].flatMap(s => [-1, 1].flatMap(e => [['food', s * 5.5, e * 4.5, QUARTER], ['water', s * 5.5, e * 1.5, QUARTER]])) });
+  }
+  {
+    const { add } = coop, xs = [-2, 0, 2], zs = [-5, -3, -1], run = [1, 3, 5];
+    for (const z of zs) { for (const x of xs) add('base', x, z, 0, 0, S); for (const x of [-3, 3]) add(z === -3 ? 'window' : 'wall', x, z, 0, 1); for (const x of [-2, 2]) add('roof', x, z, 1, x < 0 ? 1 : 3); add('floor', 0, z, 4 / 3, 0); }
+    for (const x of xs) { add('wall', x, -6, 0, 0); add(['hatch', 'door', 'window'][x / 2 + 1], x, 0, 0, 0); add(x ? 'fence' : 'wicket', x, 6, 0, 0); } add('leaf', 0, 0, 0, 0);
+    for (const z of [-6, 0]) { for (const x of [-2, 2]) add('gable', x, z, 1, x < 0 ? 0 : 2); add('low', 0, z, 1, 0); } for (const z of run) for (const x of [-3, 3]) add('fence', x, z, 0, 1);
+    Object.assign(coop, { size: [6, 12], walls: [3, -6, 0], run: xs.flatMap(x => run.map(z => [x, z])), troughs: [['food', -2.5, -2.5, QUARTER], ['water', 2.5, -2.5, QUARTER]] });
+  }
+  return { barn, coop };
+})();
 /** What a preset needs in all, beds and tool racks included. bed, rack: what one of them takes. mat: 'stone', or left out for wood. bases: the kinds of its foundations, 'base' or 'stone base', one for each that has to be built. */
 export function needsOfHome({ parts, beds, racks }, mat, bed, rack, bases = []) {
-  const sum = {}; for (const needs of [...bases.map(type => PARTS[type].needs), ...parts.filter(([form]) => form !== 'base').map(([form]) => PARTS[(mat && form !== 'leaf' ? mat + ' ' : '') + form].needs), ...beds.map(() => bed), ...racks.map(() => rack)]) for (const k in needs) sum[k] = (sum[k] ?? 0) + needs[k];
-  return ['stone', 'log', 'plank', 'stick', 'wool'].filter(k => sum[k]).map(k => count(sum[k], k)).join(', ');
+  const sum = {}; for (const needs of [...bases.map(type => PARTS[type].needs), ...parts.filter(([form]) => form !== 'base').map(([form, , , , , own = form === 'leaf' ? undefined : mat]) => PARTS[(own ? own + ' ' : '') + form].needs), ...beds.map(() => bed), ...racks.map(() => rack)]) for (const k in needs) sum[k] = (sum[k] ?? 0) + needs[k];
+  return ['stone', 'log', 'plank', 'stick', 'wool', 'iron'].filter(k => sum[k]).map(k => count(sum[k], k)).join(', ');
 }
 /** Where the parts, beds and racks of a preset come: x, z, turn: its middle. */
 export function placeHome(plan, x, z, turn) {
   const quarter = Math.round(turn / QUARTER), s = Math.round(Math.sin(turn)), c = Math.round(Math.cos(turn)), at = (a, b) => ({ x: x + c * a + s * b, z: z - s * a + c * b });
-  return { parts: plan.parts.map(([type, a, b, level, q]) => ({ type, ...at(a, b), level, q: ((q + quarter) % 4 + 4) % 4 })), beds: plan.beds.map(([a, b]) => ({ ...at(a, b), turn })), racks: plan.racks.map(([a, b]) => { const w = at(a, b); return { mount: 'wall', ...at(a + 0.095, b), turn: turn + Math.PI / 2, base: BASE, wall: [w.x, w.z, 0].join(), on: w }; }) };
+  return { parts: plan.parts.map(([type, a, b, level, q, mat]) => ({ type, ...(mat && { mat }), ...at(a, b), level, q: ((q + quarter) % 4 + 4) % 4 })), beds: plan.beds.map(([a, b]) => ({ ...at(a, b), turn })), racks: plan.racks.map(([a, b]) => { const w = at(a, b); return { mount: 'wall', ...at(a + 0.095, b), turn: turn + Math.PI / 2, base: BASE, wall: [w.x, w.z, 0].join(), on: w }; }) };
 }
 /** Shows where a preset will go. ghostBed, ghostRack: make the ghost of a bed and of a rack. rackHigh: how high the middle of a rack is. */
 export function ghostHome(plan, mat, ghostBed, ghostRack, rackHigh) {
   const object = new THREE.Group(), all = [];
-  for (const [form, x, z, level, q] of plan.parts) { const g = ghostPart((mat && form !== 'leaf' ? mat + ' ' : '') + form); g.object.position.set(x, form === 'base' ? 0 : floorOf(level), z); g.object.rotation.y = form === 'base' ? 0 : q * QUARTER; all.push(g); }
+  for (const [form, x, z, level, q] of plan.parts) { const g = ghostPart((mat && form !== 'leaf' ? mat + ' ' : '') + form); g.object.position.set(x, form === 'base' ? 0 : floorOf(level), z); g.object.rotation.y = form === 'base' ? 0 : q * QUARTER; if (plan.shallow && (form === 'roof' || form === 'gable')) g.object.scale.y = LOW / RISE; all.push(g); }
   for (const [x, z] of plan.beds) { const g = ghostBed(); g.object.position.set(x, BASE, z); all.push(g); }
   for (const [x, z] of plan.racks) { const g = ghostRack(); g.object.position.set(x + 0.095, BASE + rackHigh, z); g.object.rotation.y = Math.PI / 2; all.push(g); }
   object.add(...all.map(g => g.object)); return { object, allowed(yes) { for (const g of all) g.allowed(yes); } };

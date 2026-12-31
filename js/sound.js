@@ -52,3 +52,19 @@ export function howl(far, side) {
     for (const [type, k, loudness] of [['sine', 1, 1], ['triangle', 2, 0.16]]) { const o = c.createOscillator(), m = c.createGain(); o.type = type; o.frequency.setValueAtTime(290 * pitch * k, t); o.frequency.exponentialRampToValueAtTime(455 * pitch * k, t + 0.75); o.frequency.linearRampToValueAtTime(470 * pitch * k, t + long * 0.6); o.frequency.exponentialRampToValueAtTime(350 * pitch * k, t + long); deep.connect(o.frequency); m.gain.value = loudness; o.connect(m).connect(g); o.start(t); o.stop(t + long + 0.05); }
   }
 }
+/** The noise of rain, as loud as `much` says, from 0 to 1. Called over and over: it dies away by itself when the calls stop. */
+let drizzle = null;
+export function patter(much) {
+  if (!drizzle && much <= 0) return; const c = ready(); if (!c) return;
+  if (!drizzle) {
+    const n = c.sampleRate * 3, b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0), blend = c.sampleRate / 10; for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (0.55 + 0.45 * (Math.random() < 0.02 ? 1.8 : 0.6)); for (let i = 0; i < blend; i++) d[i] = d[i] * i / blend + d[n - Math.floor(blend) + i] * (1 - i / blend);
+    const s = c.createBufferSource(), low = c.createBiquadFilter(), high = c.createBiquadFilter(), out = c.createGain(); s.buffer = b; s.loop = true; s.loopEnd = 3 - 0.1; low.type = 'lowpass'; low.frequency.value = 3600; high.type = 'highpass'; high.frequency.value = 420; out.gain.value = 0; s.connect(low).connect(high).connect(out).connect(master); s.start(); drizzle = { out, low };
+  }
+  const t = c.currentTime, { gain } = drizzle.out; gain.cancelScheduledValues(t); gain.setTargetAtTime(0.35 * much, t, 0.4); gain.setTargetAtTime(0, t + 0.8, 0.25); drizzle.low.frequency.setTargetAtTime(1200 + 3200 * much, t, 0.4);
+}
+/** Thunder: a crack when it is close, and a long low rumble that rolls. It comes when it is called, see weather.js for the time it takes. */
+export function thunder(far) {
+  const v = Math.max(0.12, 1 - far / 2000), c = ready(); if (!c) return; const t = c.currentTime + 0.02, long = 2.6 + Math.random() * 1.6 + far / 900, n = Math.floor(c.sampleRate * long), b = c.createBuffer(1, n, c.sampleRate), d = b.getChannelData(0); let low = 0; for (let i = 0; i < n; i++) { low += (Math.random() * 2 - 1 - low) * 0.02; d[i] = low * 9; }
+  const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = b; f.type = 'lowpass'; f.frequency.setValueAtTime(220 + 900 * v ** 2, t); f.frequency.exponentialRampToValueAtTime(90, t + long);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.6 * v, t + 0.05 + (1 - v) * 0.5); for (let k = 1; k < 6; k++) g.gain.linearRampToValueAtTime(0.6 * v * (1 - k / 6) * (0.45 + Math.random() * 0.75), t + long * k / 6); g.gain.linearRampToValueAtTime(0, t + long); s.connect(f).connect(g).connect(master); s.start(t);
+}

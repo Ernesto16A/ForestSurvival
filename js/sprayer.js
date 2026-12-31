@@ -32,10 +32,10 @@ export class Sprayers {
   lays(t) { return t?.kind === 'sprayer' && t.done && t.liquid.kind === 'bitumen' && t.liquid.n > 0; }
   /** Whether a place is under the boom, or comes under it within `ahead`. */
   under(t, x, z, ahead, back) { const dx = x - t.x, dz = z - t.z, along = dx * t.sin + dz * t.cos - BOOM.at; return Math.abs(dx * t.cos - dz * t.sin) <= BOOM.half && along < ahead && along > -back; }
-  /** The finished stone foundations without asphalt under the boom. */
+  /** The finished stone foundations and floors without asphalt under the boom. */
   slabs(t, back) {
-    const p = t.point(0, BOOM.at), out = [], mid = v => Math.floor(v / 2) * 2 + 1; if (t.pos.y > 1) return out;
-    for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) { const x = mid(p.x) + i * 2, z = mid(p.z) + k * 2; if (!this.under(t, x, z, 0.5, back)) continue; const b = this.houses.has('base', x, z, 0); if (b?.mat && !b.tar && this.houses.done(b)) out.push(b); }
+    const p = t.point(0, BOOM.at), out = [], mid = v => Math.floor(v / 2) * 2 + 1;
+    for (let i = -2; i <= 2; i++) for (let k = -2; k <= 2; k++) { const x = mid(p.x) + i * 2, z = mid(p.z) + k * 2; if (!this.under(t, x, z, 0.5, back)) continue; const b = this.houses.slabAt(x, z, t.pos.y + 0.35); if (b?.mat && !b.tar && this.houses.done(b)) out.push(b); }
     return out;
   }
   update(dt, say) {
@@ -48,7 +48,7 @@ export class Sprayers {
       }
       if (this.on === t && ready) {
         t.mist = LAST; t.wets = 'bitumen'; const found = v > 0.1 ? this.slabs(t, back) : []; let laid = null; this.idle = found.length ? 0 : this.idle + (v > 0.5 ? dt : 0);
-        for (const b of found) { b.tar = true; laid = b; if (!take(LITRES)) break; } if (laid) { this.houses.settle(); this.spray({ x: laid.x, y: 0.4, z: laid.z }, DROPS.bitumen); } if (this.idle > 2.5 && !this.told) { this.told = true; say('Asphalt goes on stone foundations. Drive over them'); }
+        for (const b of found) { b.tar = true; laid = b; if (!take(LITRES)) break; } if (laid) { this.houses.settle(); this.spray({ x: laid.x, y: t.pos.y + 0.4, z: laid.z }, DROPS.bitumen); } if (this.idle > 2.5 && !this.told) { this.told = true; say('Asphalt goes on stone foundations and stone floors. Drive over them'); }
       } else if (this.told && !this.on) this.told = false;
       // The arms: out in the work mode of the tractor, up without it. They are set anew after it was built anew.
       const was = t.wing ?? 1, now = open ? Math.max(0, was - PACE * dt) : Math.min(1, was + PACE * dt); if (now !== was || t.posed !== t.root) { t.wing = now; t.posed = t.root; for (const a of t.arms) a.rotation.z = a.side * now * Math.PI / 2; }

@@ -1,5 +1,6 @@
 // The courier: body, animation and movement.
 import * as THREE from 'three';
+import { settings } from './settings.js';
 import { OPEN_LAPTOP, drawnBow, nock, inBarrel, baseOf, handItem, isBoth, isPart, isTool, KINDS } from './items.js';
 import { TALL, aloft, bedUnder, groundAt, houseCollide, obstaclesNear, solids } from './world.js';
 import { rampUnder } from './ramps.js';
@@ -173,7 +174,7 @@ export class Player {
       if (into < 0) { vel.x -= into * nx; vel.z -= into * nz; }
     }
     for (const t of solids) if (t.bed) { const ramp = rampUnder(t, pos); floor = Math.max(floor, this.onBed(t, wasX, wasZ), ramp); if (ramp > pos.y) pos.y = ramp; }
-    for (const t of solids) for (const b of t.parts) {
+    for (const t of solids) if (!(pos.y + 1.7 < t.pos.y)) for (const b of t.parts) {
       const dx = pos.x - t.pos.x, dz = pos.z - t.pos.z, { sin, cos } = t;
       const side = dx * cos - dz * sin - (b.x ?? 0), along = dx * sin + dz * cos - b.z;
       const ps = b.hw + MOVE.radius - Math.abs(side), pa = b.hl + MOVE.radius - Math.abs(along);
@@ -248,11 +249,18 @@ export class Player {
   /** Lets go of an arrow: the bow is held out and the other hand is back at the ear, for a moment. */
   shoot() { this.loosed = 1; this.tension = 0; }
   /** A shot with a pistol or rifle. It is held out for a moment, and kicks back. lift: how far up it points. */
-  fire(lift) { this.recoil = 1; this.pointing = 1.4; this.lift = lift; }
+  fire(lift) { this.recoil = 1; this.pointing = 1.4; this.gaze = lift; }
+  // gaze: how far up the crosshair is, from -PI / 2 to PI / 2, set from outside all the time. A gun and a bow point there.
+  gaze = 0;
+  /** In first person: turns arms around the eyes, so that what they hold stays where it is in the view when that goes up or down. */
+  follow(...arms) {
+    const { chest } = this.body; this.object.updateMatrixWorld(true); const eye = chest.worldToLocal(this.object.localToWorld(new THREE.Vector3(0, 1.7 - this.low * 0.42, 0.13))), tilt = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -this.gaze);
+    for (const { arm } of arms) { arm.position.sub(eye).applyQuaternion(tilt).add(eye); arm.quaternion.premultiply(tilt); }
+  }
   /** Holds a gun out after a shot. The other hand goes under a rifle. */
   level(b, dt) {
     this.recoil = Math.max(0, (this.recoil ?? 0) - dt / 0.16); this.pointing = Math.max(0, (this.pointing ?? 0) - dt); const side = ['R', 'L'].find(h => KINDS[this.hands[h]?.kind]?.gun); if (!side) { this.pointing = 0; return; }
-    const { mesh, kind } = this.hands[side], long = kind === 'rifle', arm = b.limbs[side], off = b.limbs[side === 'R' ? 'L' : 'R'], k = Math.min(1, this.pointing / 0.3), up = this.lift ?? 0, back = this.recoil; if (long) this.shoulder(b, arm, off, mesh, k, up, back); if (long || !this.pointing) return;
+    const { mesh, kind } = this.hands[side], long = kind === 'rifle', arm = b.limbs[side], off = b.limbs[side === 'R' ? 'L' : 'R'], k = Math.min(1, this.pointing / 0.3), up = Math.max(-1.1, Math.min(1.2, this.gaze)), back = this.recoil; if (!long && !this.headless) arm.arm.rotation.x -= (up + 0.3) * (1 - k); if (long) this.shoulder(b, arm, off, mesh, k, up, back); if (long || !this.pointing) return;
     if (this.headless) { arm.arm.position.z -= back * 0.05; mesh.rotation.x -= back * 0.14; return; }
     arm.arm.rotation.x = mix(arm.arm.rotation.x, -1.45 - up, k); arm.arm.rotation.y = -arm.s * 0.2 * k; arm.arm.rotation.z = mix(arm.arm.rotation.z, 0, k); arm.fore.rotation.x = mix(arm.fore.rotation.x, -0.12 - back * 0.2, k); mesh.rotation.x = mix(mesh.rotation.x, Math.PI / 2 + 1.57 - back * 0.1, k);
   }
@@ -310,7 +318,7 @@ export class Player {
   /** Sit at a steering wheel. The caller has put the player's object inside the vehicle. legs: how far the thighs and the shins are bent, wheel: what the hands hold. */
   sit(dt, steer, legs = [-1.45, 1.1], wheel = null) {
     const b = this.body; this.time += dt;
-    this.showPack(false); for (const h of Object.values(this.hands)) if (h) h.mesh.visible = false; b.hips.position.y = 0.88; b.hips.rotation.y = 0;
+    this.showPack(this.hasPack && !settings.firstPerson); for (const h of Object.values(this.hands)) if (h) h.mesh.visible = false; b.hips.position.y = 0.88; b.hips.rotation.y = 0;
     b.chest.rotation.set(-0.06, 0, -steer * 0.12); b.head.rotation.set(0.05, -steer * 0.9 + Math.sin(this.time * 0.5) * 0.08, 0);
     for (const l of Object.values(b.limbs)) {
       [l.leg.rotation.x, l.shin.rotation.x] = legs; l.foot.rotation.x = 0; l.arm.rotation.y = 0; l.arm.position.set(l.s * 0.215, 0.45, 0);
@@ -376,6 +384,9 @@ export class Player {
       const k = Math.min(1, this.loosed * 1.6); this.loosed -= dt / 0.7;
       for (const [name, l] of Object.entries(b.limbs)) { const h = this.hands[name], bow = h?.kind === 'bow'; if (this.headless) { if (bow) { h.mesh.rotation.x += k * 0.12; l.arm.rotation.x -= k * 0.1; } else l.arm.position.z -= k * 0.08; continue; }
         l.arm.rotation.x = mix(l.arm.rotation.x, bow ? -1.5 : -1.35, k); l.arm.rotation.z = mix(l.arm.rotation.z, l.s * (bow ? 0 : 0.35), k); l.fore.rotation.x = mix(l.fore.rotation.x, bow ? -0.05 : -1.7, k); if (bow) h.mesh.rotation.x = mix(h.mesh.rotation.x, 1.55, k); }
+    }
+    if (this.headless && !this.both) {
+      const kinds = Object.values(this.hands).map(h => h?.kind), bow = kinds.includes('bow'); if (bow || kinds.some(k => KINDS[k]?.gun)) this.follow(...Object.entries(b.limbs).filter(([name]) => this.hands[name] || kinds.includes('rifle') || bow && (this.tension || this.loosed > 0)).map(([, l]) => l));
     }
     if (this.both) for (const l of Object.values(b.limbs)) {      // both arms under it
       l.arm.position.set(l.s * 0.215, 0.45, 0); l.arm.rotation.set(-0.72, 0, l.s * 0.1); l.fore.rotation.x = -0.75;

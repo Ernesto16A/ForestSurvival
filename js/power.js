@@ -8,18 +8,20 @@ import { barrelOf, handItem, inBarrel, inCrate, LITRES, unpacked } from './items
 import { box, CREAM, drum, KNOB, knob, merge, SOLID } from './shapes.js';
 import { founded, layBases, noBase } from './silos.js';
 import { dressLamp, LAMP, LAMP_PIECES, Lamps } from './lamps.js';
+import { covered, DEPOT, dressStation, dropStation, partAt, runStation, spoutAt, STATION, STATION_HALF, STATION_PIECES, STATION_PLUG, STATION_POINTS, STATION_SOLID, STATION_TILES, stationText, tapOf, toStation } from './station.js';
 import { dressPump, HALF, PLUG, PUMP, PUMP_PIECES, PUMP_POINTS, PUMP_SOLID, pumpText, runPump, TILES, toPump } from './oil.js';
 
-/** What makes or carries electricity. cost: what it is built from. burns, most: what a generator runs on, and how much of that it holds: another kind of generator only needs an entry here and its shapes in PIECES. each: how much of that one made thing takes, 1 if left out. liquid: it is poured in from a barrel or a canister, and counted in litres. base: it stands on a stone foundation. tiles: the middles of its foundations, when there are more. post: it carries cables, on two knobs. light: it shines at night, see lamps.js. pumps: it brings up oil, see oil.js, and uses electricity like a machine. */
+/** What makes or carries electricity. cost: what it is built from. burns, most: what a generator runs on, and how much of that it holds: another kind of generator only needs an entry here and its shapes in PIECES. each: how much of that one made thing takes, 1 if left out. liquid: it is poured in from a barrel or a canister, and counted in litres. base: it stands on a stone foundation. tiles: the middles of its foundations, when there are more. post: it carries cables, on two knobs. light: it shines at night, see lamps.js. big: how one that covers several foundations is made. serves: it fills vehicles, see station.js. pumps: it brings up oil, see oil.js, and uses electricity like a machine. */
 export const KINDS = {
   generator: { name: 'Generator', cost: { iron: 8, wire: 6, plank: 4 }, burns: 'coal', most: 24, base: true },
   fuelgen: { name: 'Fuel generator', cost: { engine: 1, tank: 1, wire: 6, plank: 4 }, burns: 'fuel', most: 200, each: 10, liquid: true, base: true },
   pole: { name: 'Power pole', cost: { log: 1 }, post: true },
   lamp: { name: 'Light pole', cost: LAMP, post: true, light: true },
-  pump: { name: 'Oil pump', cost: PUMP, base: true, tiles: TILES, pumps: true },
+  pump: { name: 'Oil pump', cost: PUMP, base: true, tiles: TILES, pumps: true, big: { half: HALF, solid: PUMP_SOLID, points: PUMP_POINTS, to: toPump, plug: PLUG, room: 'Keep the space around the oil pump free' } },
+  station: { name: 'Gas station', cost: STATION, most: DEPOT, base: true, tiles: STATION_TILES, serves: true, light: true, at: [0, 4.3, 3.2], strong: 1.7, big: { half: STATION_HALF, solid: STATION_SOLID, points: STATION_POINTS, to: toStation, plug: STATION_PLUG, room: 'Keep the lanes of the gas station free' } },
 };
 /** How long a wire can be, in metres, and how far down it hangs. */
-export const REACH = 10; const ARM = 3.2, SAG = 0.045, RINGS = 12, THIN = 0.017, THICK = 0.027, WORDS = { iron: 'iron bars', wire: 'copper wires', plank: 'planks', log: 'log', beam: 'frame beam', glass: 'glass', steel: 'steel bars', engine: 'small engine', tank: 'medium fuel tank' }, EVERY = 0.4;      // ARM: how far away a wire can be cut, seen from above. EVERY: how often it is looked at what changed, in seconds
+export const REACH = 10; const ARM = 3.2, SAG = 0.045, RINGS = 12, THIN = 0.017, THICK = 0.027, WORDS = { iron: 'iron bars', wire: 'copper wires', plank: 'planks', log: 'log', beam: 'frame beam', glass: 'glass', steel: 'steel bars', engine: 'small engine', tank: 'medium fuel tank', hose: 'hoses', screen: 'screens' }, EVERY = 0.4;      // ARM: how far away a wire can be cut, seen from above. EVERY: how often it is looked at what changed, in seconds
 const WOOD = '#7a573a', PALE = '#8f6a47', TEAL = '#2c7486', STEEL = '#565f66', DARK = '#3b4247', COPPER = '#c46a3c', RED = '#b8432c', BOARD = '#c99a5f', YELLOW = '#c98f2c';
 const WIRE = new THREE.MeshLambertMaterial({ color: '#b5602f' }), CABLE = new THREE.MeshLambertMaterial({ color: '#33343b' }), GOOD = new THREE.MeshBasicMaterial({ color: '#ffe9a8' }), BAD = new THREE.MeshBasicMaterial({ color: '#ff5a48' });
 /** What someone hears who comes to a pole with wire. */
@@ -50,7 +52,7 @@ PIECES.fuelgen = {
   tank: [[...[-0.4, 0.12].map(x => [box(0.06, 0.2, 0.36, x, 0.94, 0), DARK]), [drum(0.24, 0.8, -0.14, 1.22, 0, 14, 'x'), RED], ...[-0.42, 0.14].map(x => [drum(0.25, 0.05, x, 1.22, 0, 14, 'x'), DARK]), [drum(0.06, 0.08, -0.3, 1.48, 0, 10), CREAM], ...[1, -1].map(s => [box(0.12, 0.34, 0.03, -0.12, 1.22, s * 0.245), DARK])]],
 };
 const LEVEL = merge([1, -1].map(s => [box(0.07, 0.28, 0.02, 0, 0.14, s * 0.256), '#e2a72e']));      // how much fuel is in it, seen in the glass of its tank
-PIECES.pump = PUMP_PIECES; PIECES.lamp = LAMP_PIECES;
+PIECES.pump = PUMP_PIECES; PIECES.station = STATION_PIECES; PIECES.lamp = LAMP_PIECES;
 /** The wheel of a generator, which turns while it is used. */
 const WHEEL = merge([[drum(0.4, 0.07, 0, 0, 0, 16, 'x'), DARK], [drum(0.31, 0.08, 0, 0, 0, 16, 'x'), RED], [drum(0.07, 0.12, 0, 0, 0, 8, 'x'), CREAM], ...[0, 1, 2, 3].map(i => { const g = new THREE.BoxGeometry(0.095, 0.6, 0.05); g.rotateX(i * Math.PI / 4); return [g, CREAM]; })]);
 const PUFF = new THREE.IcosahedronGeometry(0.15, 0), SMOKE = new THREE.MeshLambertMaterial({ color: '#77736f', transparent: true, opacity: 0.45, depthWrite: false, flatShading: true }), PUFFS = 5, LUMPS = 8;
@@ -71,10 +73,10 @@ const apart = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** The middles of the foundations under one. */
 const tilesOf = o => (KINDS[o.kind].tiles ?? [[0, 0]]).map(([a, b]) => { const p = at(o, a, b); return [Math.round(p.x), Math.round(p.z)]; });
 /** Where wires go to on one: a pump is so big that it isn't its middle. */
-const plug = o => o.kind === 'pump' ? at(o, PLUG[0], PLUG[2]) : o;
+const plug = o => o.plan?.big ? at(o, o.plan.big.plug[0], o.plan.big.plug[2]) : o;
 
 /** Whether something round would stand in one. A generator keeps to its foundation, so that a wall can stand on the edge. */
-function clash(kind, o, p, r) { const q = own(o, p); if (kind === 'pump') return Math.max(Math.abs(q.x) - HALF[0], Math.abs(q.z) - HALF[1]) < Math.min(r, 0.6) * 0.8 - 0.01; return KINDS[kind].post ? Math.hypot(q.x, q.z) < r + 0.16 : Math.hypot(Math.max(0, Math.abs(q.x) - 0.88), Math.max(0, Math.abs(q.z) - 0.55)) < Math.max(0.02, r - 0.02); }
+function clash(kind, o, p, r) { const q = own(o, p); const { big } = KINDS[kind]; if (big) return Math.max(Math.abs(q.x) - big.half[0], Math.abs(q.z) - big.half[1]) < Math.min(r, 0.6) * 0.8 - 0.01; return KINDS[kind].post ? Math.hypot(q.x, q.z) < r + 0.16 : Math.hypot(Math.max(0, Math.abs(q.x) - 0.88), Math.max(0, Math.abs(q.z) - 0.55)) < Math.max(0.02, r - 0.02); }
 /** A wire whose ends can be moved: a thin tube of four sides. */
 function strand(material) {
   const g = new THREE.BufferGeometry(), index = []; g.setAttribute('position', new THREE.BufferAttribute(new Float32Array((RINGS + 1) * 12), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array((RINGS + 1) * 12), 3));
@@ -108,9 +110,9 @@ export class Power {
     const o = { kind, plan: KINDS[kind], x, z, turn, have: { ...have }, fuel, set, was, size: 0, spin: 0, used: 0, lit, off, bright: 0, share: 0, ...(KINDS[kind].pumps && { oil, paid, rise: 0, pour: 0, look: 0, filling: null, aim: null }), group: new THREE.Group() }; o.group.position.set(x, groundAt(x, z), z); o.group.rotation.y = turn; this.dress(o); this.scene.add(o.group); return o;
   }
   dress(o) {
-    o.group.clear(); o.wheel = o.puffs = o.lumps = o.level = o.rig = o.shine = null;
-    for (const real of [true, false]) { const g = shape(o.kind, o.have, real); if (!g) continue; const m = new THREE.Mesh(g, real ? SOLID : GHOST); m.castShadow = m.receiveShadow = real; o.group.add(m); }
-    if (this.done(o) && o.plan.pumps) return dressPump(o); if (this.done(o) && o.plan.light) return dressLamp(o); if (!this.done(o) || !o.plan.burns) return;
+    dropStation(o); o.group.clear(); o.wheel = o.puffs = o.lumps = o.level = o.rig = o.shine = null;
+    for (const real of [true, false]) { const g = shape(o.kind, o.have, real); if (!g) continue; const m = new THREE.Mesh(real && o.plan.serves && this.done(o) ? shape(o.kind, { ...o.have, hose: 0 }, true) : g, real ? SOLID : GHOST); m.castShadow = m.receiveShadow = real; o.group.add(m); }
+    if (this.done(o) && o.plan.pumps) return dressPump(o); if (this.done(o) && o.plan.serves) return dressStation(o); if (this.done(o) && o.plan.light) return dressLamp(o); if (!this.done(o) || !o.plan.burns) return;
     o.wheel = new THREE.Mesh(WHEEL, SOLID); o.wheel.position.set(0.84, 0.6, 0); o.wheel.castShadow = true; o.puffs = new THREE.Group(); for (let i = 0; i < PUFFS; i++) o.puffs.add(new THREE.Mesh(PUFF, SMOKE)); o.puffs.visible = false;
     if (o.plan.liquid) { o.level = new THREE.Mesh(LEVEL, SOLID); o.level.position.set(-0.12, 1.08, 0); o.group.add(o.wheel, o.puffs, o.level); return this.fill(o); }
     o.lumps = new THREE.Group(); for (let i = 0; i < LUMPS; i++) { const m = handItem(o.plan.burns); m.position.set(-0.18 + (i % 3 - 1) * 0.15, 1.2 + Math.floor(i / 6) * 0.1, (Math.floor(i / 3) % 2 - 0.5) * 0.2); if (i > 5) m.position.x += 0.07; m.rotation.y = i * 1.7; o.lumps.add(m); }
@@ -125,28 +127,38 @@ export class Power {
   takes(o, kind) { return this.done(o) ? kind === o.plan.burns && o.fuel < o.plan.most : kind in o.plan.cost && (o.have[kind] ?? 0) < o.plan.cost[kind] && this.founded(o); }
   /** For how many things what is in a generator is enough. */
   lasts(o) { return Math.floor(o.fuel / (o.plan.each ?? 1) + 1e-6); }
+  // ---------- the gas station ----------
+  /** Which part of it is meant by a place next to it: the number of a hose, or 0 for the tank. */
+  partOf(o, pos) { return partAt(own(o, pos)); }
+  /** Where hose n of a pump leaves it, or with tap the one on side s of the tank: { x, y, z, dx, dz }. */
+  spout(o, n, tap) { const p = tap ? tapOf(n) : spoutAt(n); return { ...at(o, p.x, p.z), y: o.group.position.y + p.y, dx: Math.cos(o.turn) * p.dx, dz: -Math.sin(o.turn) * p.dx }; }
+  /** The middle of its tank, on the ground. */
+  depotAt(o) { return at(o, 0, STATION_PLUG[2] + 2.1); }
+  /** Where a wire goes to on something, seen from above. */
+  ground(o) { return plug(o); }
+  under(p) { return this.list.some(o => { if (!o.plan.serves || !this.done(o)) return false; return covered(own(o, p)); }); }
   /** Pours litres from a canister into one that runs on fuel: gives how many went in. */
   pourIn(o, n) { const m = Math.max(0, Math.min(n, o.plan.most - o.fuel)); o.fuel += m; this.fill(o); return m; }
   /** Fills it from a barrel, ten litres at a time: gives what the barrel is then, or null when no more fits. */
   refuel(o, barrel) { const { n } = inBarrel(barrel), m = Math.min(n, Math.floor((o.plan.most - o.fuel) / LITRES)); if (m < 1) return null; o.fuel += m * LITRES; this.fill(o); return barrelOf('fuel', n - m); }
-  tankText(o) { return `Fuel: ${o.fuel} of ${o.plan.most} L`; }
+  tankText(o) { return o.plan.serves ? stationText(o) : `Fuel: ${o.fuel} of ${o.plan.most} L`; }
   add(o, kind) { if (this.done(o)) { o.fuel++; this.fill(o); return; } o.have[kind] = (o.have[kind] ?? 0) + 1; this.dress(o); this.settle(); this.nets = null; }
   left(o) {
     const { name, cost, burns, most } = o.plan; if (!this.founded(o)) return `${name}: finish the stone ${o.plan.tiles ? 'foundations' : 'foundation'} under it first`;
-    if (!this.done(o)) return `${name}: ${Object.entries(cost).map(([k, n]) => `${o.have[k] ?? 0} of ${n} ${n === 1 && k === 'wire' ? 'copper wire' : WORDS[k]}`).join(', ')}`;
-    if (o.plan.pumps) return pumpText(o, this); const wired = this.ends(o).length, runs = this.machinesOf(o).length, lamps = this.net(o)?.lamps ?? 0; if (o.plan.light) return this.lamps.text(o); if (!burns) return wired ? `${name}, ${wired} ${wired === 1 ? 'cable' : 'cables'}` : `${name}. Click it with a cable in your hand`;
-    return `${name}: ${o.fuel} of ${most} ${o.plan.liquid ? `L${this.lasts(o) ? `, enough for ${this.lasts(o)} ${this.lasts(o) === 1 ? 'thing' : 'things'}` : ''}` : burns}. ${runs || lamps ? `It powers ${[runs && `${runs} ${runs === 1 ? 'machine' : 'machines'}`, lamps && `${lamps} light ${lamps === 1 ? 'pole' : 'poles'} (${o.plan.liquid ? `${lamps * o.plan.each} L` : `${lamps} coal`} a night)`].filter(Boolean).join(' and ')}` : 'Connect it with wire, or with cables over poles'}`;
+    if (!this.done(o)) return `${name}: ${Object.entries(cost).map(([k, n]) => `${o.have[k] ?? 0} of ${n} ${n === 1 && k === 'wire' ? 'copper wire' : n > 1 && k === 'beam' ? 'frame beams' : WORDS[k]}`).join(', ')}`;
+    if (o.plan.pumps) return pumpText(o, this); if (o.plan.serves) return `Gas station: ${stationText(o)}${this.ends(o).length ? `. ${this.lamps.text(o)}` : ''}`; const wired = this.ends(o).length, runs = this.machinesOf(o).length, lamps = this.net(o)?.lamps ?? 0; if (o.plan.light) return this.lamps.text(o); if (!burns) return wired ? `${name}, ${wired} ${wired === 1 ? 'cable' : 'cables'}` : `${name}. Click it with a cable in your hand`;
+    return `${name}: ${o.fuel} of ${most} ${o.plan.liquid ? `L${this.lasts(o) ? `, enough for ${this.lasts(o)} ${this.lasts(o) === 1 ? 'thing' : 'things'}` : ''}` : burns}. ${runs || lamps ? `It powers ${[runs && `${runs} ${runs === 1 ? 'machine' : 'machines'}`, lamps && `${lamps} ${this.net(o).roofs ? lamps === 1 ? 'light' : 'lights' : lamps === 1 ? 'light pole' : 'light poles'} (${o.plan.liquid ? `${lamps * o.plan.each} L` : `${lamps} coal`} a night)`].filter(Boolean).join(' and ')}` : 'Connect it with wire, or with cables over poles'}`;
   }
   /** Takes it away and gives what it was made of. Its wires come down by themselves, see sweep. */
-  remove(o) { this.scene.remove(o.group); this.list.splice(this.list.indexOf(o), 1); if (this.from === o) this.from = null; this.settle(); this.sweep(); return { ...o.have, ...(o.fuel && !o.plan.liquid && { [o.plan.burns]: o.fuel }) }; }
-  settle() { setPlaced('power', this.list.filter(o => Object.values(o.have).some(Boolean)).flatMap(o => o.plan.pumps ? PUMP_SOLID.map(([a, b, r]) => ({ ...at(o, a, b), r, top: TALL })) : o.plan.burns ? [-0.5, 0, 0.5].map(d => ({ ...at(o, d, 0), r: 0.42, top: TALL })) : [{ x: o.x, z: o.z, r: 0.13, top: TALL, pole: true }])); this.nets = null; }
+  remove(o) { dropStation(o); this.scene.remove(o.group); this.list.splice(this.list.indexOf(o), 1); if (this.from === o) this.from = null; this.settle(); this.sweep(); return { ...o.have, ...(o.fuel && o.plan.burns && !o.plan.liquid && { [o.plan.burns]: o.fuel }) }; }
+  settle() { setPlaced('power', this.list.filter(o => Object.values(o.have).some(Boolean)).flatMap(o => o.plan.big ? o.plan.big.solid.map(([a, b, r]) => ({ ...at(o, a, b), r, top: TALL })) : o.plan.burns ? [-0.5, 0, 0.5].map(d => ({ ...at(o, d, 0), r: 0.42, top: TALL })) : [{ x: o.x, z: o.z, r: 0.13, top: TALL, pole: true }])); this.nets = null; }
   lay(kind, x, z, turn, set) { const n = KINDS[kind].base ? layBases(this.houses, tilesOf({ kind, x, z, turn }), set) : 0; this.list.push(this.make({ kind, x, z, turn, set: n ? set : undefined })); this.settle(); }
   /** What stands on a foundation, or undefined. */
   on(p) { return this.list.find(o => o.plan.base && tilesOf(o).some(([x, z]) => Math.abs(x - p.x) < 1 && Math.abs(z - p.z) < 1)); }
-  /** Why a place has to stay free, or null: all around an oil pump. */
-  area(x, z, more = 0) { return this.list.some(o => { if (!o.plan.pumps) return false; const q = own(o, { x, z }); return Math.abs(q.x) < HALF[0] - 0.01 + more && Math.abs(q.z) < HALF[1] - 0.01 + more; }) ? 'Keep the space around the oil pump free' : null; }
+  /** Why a place has to stay free, or null: all around an oil pump and in a gas station. */
+  area(x, z, more = 0) { return this.list.find(o => { const { big } = o.plan; if (!big) return false; const q = own(o, { x, z }); return Math.abs(q.x) < big.half[0] - 0.01 + more && Math.abs(q.z) < big.half[1] - 0.01 + more; })?.plan.big.room ?? null; }
   keep({ x, z, hw, hl }) { const w = Math.max(0, hw - 0.1), l = Math.max(0, hl - 0.1), n = Math.max(1, Math.ceil(w * 2)), m = Math.max(1, Math.ceil(l * 2)); for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { const no = this.area(x + (i / n * 2 - 1) * w, z + (j / m * 2 - 1) * l); if (no) return no; } return null; }
-  blockers(x, z, turn, things, kind = 'generator') { return [...obstaclesNear(x, z).filter(o => !(o.house && o.top < 0.5)), ...things.map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => clash(kind, { x, z, turn }, o, o.r)); }
+  blockers(x, z, turn, things, kind = 'generator') { return [...this.around(kind, x, z, turn).filter(o => !(o.house && o.top < 0.5)), ...things.map(o => ({ x: o.x, z: o.z, r: 0.12 }))].filter(o => clash(kind, { x, z, turn }, o, o.r)); }
   check(kind, x, z, turn, things) {
     // A pole stands on a corner of the grid, so up to four tiles meet there. Outside at the corner of a house it is not under the roof, and the ends of the walls are no trouble.
     const tile = v => Math.floor(v / 2) * 2 + 1, around = [-0.1, 0.1].flatMap(a => [-0.1, 0.1].map(b => [tile(x + a), tile(z + b)])), corner = KINDS[kind].post && !(x % 2) && !(z % 2);
@@ -155,25 +167,25 @@ export class Power {
       const all = tilesOf({ kind, x, z, turn }), has = (type, l) => all.some(([a, b]) => this.houses.has(type, a, b, l)); if ([1 / 3, 2 / 3, 1, 2, 3].some(l => has('floor', l) || has('roof', l))) return 'It needs the open sky above it';
       if (this.houses.list.some(p => !p.level && !['base', 'stairs'].includes(p.type) && clash(kind, { x, z, turn }, p, 0))) return 'A wall is in the way'; const no = all.reduce((no, [a, b]) => no ?? (this.area(a, b) || this.halls.why(a, b)), null); if (no) return no;
     }
-    if (KINDS[kind].base) { const no = noBase(this.houses, tilesOf({ kind, x, z, turn }), things); if (no) return no; } return this.around(kind, x, z, turn).some(o => !(o.house && (o.top < 0.5 || corner || kind === 'pump')) && clash(kind, { x, z, turn }, o, o.pole && kind === 'pump' ? 0 : o.r)) || things.some(o => clash(kind, { x, z, turn }, o, 0.1)) ? 'Something is in the way' : null;
+    if (KINDS[kind].base) { const no = noBase(this.houses, tilesOf({ kind, x, z, turn }), things); if (no) return no; } return this.around(kind, x, z, turn).some(o => !(o.house && (o.top < 0.5 || corner || KINDS[kind].big)) && clash(kind, { x, z, turn }, o, o.pole && KINDS[kind].big ? 0 : o.r)) || things.some(o => clash(kind, { x, z, turn }, o, 0.1)) ? 'Something is in the way' : null;
   }
   /** What stands near a place for one. */
-  around(kind, x, z, turn) { return KINDS[kind].tiles ? [...new Set([-4, 0, 4].flatMap(a => { const p = at({ x, z, turn }, a, 0); return obstaclesNear(p.x, p.z); }))] : obstaclesNear(x, z); }
-  points(o) { if (o.plan.pumps) return PUMP_POINTS.map(([x, y, z]) => ({ ...at(o, x, z), y: o.group.position.y + y })); return (o.plan.burns ? [0.3, 0.8, 1.3] : [0.5, 1, 1.5, 2, 2.6]).map(y => ({ x: o.x, z: o.z, y: o.group.position.y + y })); }
-  reach(pos) { return this.list.filter(o => o.plan.pumps ? toPump(own(o, pos)) < 1.5 : apart(o, pos) < (o.plan.burns ? 2.4 : 2)); }
-  clearings() { return this.list.filter(o => o.plan.base).map(o => ({ x: o.x, z: o.z, wide: o.plan.pumps ? 4.2 : 1.9 })); }
+  around(kind, x, z, turn) { return KINDS[kind].tiles ? [...new Set([-4, 0, 4].flatMap(a => (KINDS[kind].serves ? [-8, -4, 0, 4, 8] : [0]).flatMap(b => { const p = at({ x, z, turn }, a, b); return obstaclesNear(p.x, p.z); })))] : obstaclesNear(x, z); }
+  points(o) { if (o.plan.big) return o.plan.big.points.map(([x, y, z]) => ({ ...at(o, x, z), y: o.group.position.y + y })); return (o.plan.burns ? [0.3, 0.8, 1.3] : [0.5, 1, 1.5, 2, 2.6]).map(y => ({ x: o.x, z: o.z, y: o.group.position.y + y })); }
+  reach(pos) { return this.list.filter(o => o.plan.big ? o.plan.big.to(own(o, pos)) < (o.plan.serves ? 2.2 : 1.5) : apart(o, pos) < (o.plan.burns ? 2.4 : 2)); }
+  clearings() { return this.list.filter(o => o.plan.base).map(o => ({ x: o.x, z: o.z, wide: o.plan.serves ? 10 : o.plan.pumps ? 4.2 : 1.9 })); }
 
   // ---------- wires ----------
   /** Machines, and the socket of the monument. */
   machines() { return [...this.halls.list.filter(h => h.plan.unit && this.halls.done(h)), ...(this.tower?.list ?? []).filter(t => t.stage > 1).map(t => t.socket)]; }
   /** What a wire can go to, close to a place. */
-  posts(pos) { return [...this.list.filter(o => this.done(o) && (o.plan.pumps ? toPump(own(o, pos)) < 1.7 : apart(o, pos) < (o.plan.burns ? 3 : 2.8))), ...this.machines().filter(h => apart(h, pos) < 3.6)]; }
+  posts(pos) { return [...this.list.filter(o => this.done(o) && (o.plan.big ? o.plan.big.to(own(o, pos)) < 1.7 : apart(o, pos) < (o.plan.burns ? 3 : 2.8))), ...this.machines().filter(h => apart(h, pos) < 3.6)]; }
   postPoints(o) { return this.list.includes(o) ? this.points(o) : [0.5, 1.1, 1.7].flatMap(y => [-0.5, 0.06, 0.6].map(x => ({ ...at(o, x, 0), y: o.group.position.y + y }))); }
   ends(o) { return this.wires.filter(w => w.a === o || w.b === o); }
   between(a, b) { return this.wires.find(w => w.a === a && w.b === b || w.a === b && w.b === a) ?? null; }
   /** Where a wire that goes to a place is fixed: on the side of a pole that is closer. */
   knob(o, to) {
-    const y = o.group.position.y; if (o.plan.burns) return { ...at(o, 0.5, 0), y: y + 1.645 + KNOB }; if (o.kind === 'pump') return { ...at(o, PLUG[0], PLUG[2]), y: y + PLUG[1] }; if (o.plan.post) { const s = own(o, to).x < 0 ? -1 : 1; return { ...at(o, s * 0.42, 0.1), y: y + 3.02 + KNOB }; }
+    const y = o.group.position.y; if (o.plan.burns) return { ...at(o, 0.5, 0), y: y + 1.645 + KNOB }; if (o.plan.big) return { ...at(o, o.plan.big.plug[0], o.plan.big.plug[2]), y: y + o.plan.big.plug[1] }; if (o.plan.post) { const s = own(o, to).x < 0 ? -1 : 1; return { ...at(o, s * 0.42, 0.1), y: y + 3.02 + KNOB }; }
     const [px, py, pz] = ON[o.plan.unit] ?? [0, 1.7, 0]; return { ...at(o, px, pz), y: y + py + KNOB };
   }
   poled(...ends) { return ends.some(o => o?.plan.post); }
@@ -204,7 +216,7 @@ export class Power {
   /** All that hangs together with something, as { gens, machines }. */
   net(o) {
     if (!this.nets) { this.nets = new Map(); const next = new Map(); for (const { a, b } of this.wires) for (const [p, q] of [[a, b], [b, a]]) next.has(p) ? next.get(p).push(q) : next.set(p, [q]);
-      for (const from of next.keys()) if (!this.nets.has(from)) { const all = [from], net = { gens: [], machines: [], lamps: 0 }; this.nets.set(from, net); for (let i = 0; i < all.length; i++) for (const n of next.get(all[i])) if (!this.nets.has(n)) { this.nets.set(n, net); all.push(n); } for (const n of all) if (!this.list.includes(n) || n.plan.pumps) net.machines.push(n); else if (n.plan.burns) net.gens.push(n); else if (n.plan.light && !n.off) net.lamps++; } }
+      for (const from of next.keys()) if (!this.nets.has(from)) { const all = [from], net = { gens: [], machines: [], lamps: 0, roofs: 0 }; this.nets.set(from, net); for (let i = 0; i < all.length; i++) for (const n of next.get(all[i])) if (!this.nets.has(n)) { this.nets.set(n, net); all.push(n); } for (const n of all) if (!this.list.includes(n) || n.plan.pumps) net.machines.push(n); else if (n.plan.burns) net.gens.push(n); else if (n.plan.light && !n.off) { net.lamps++; if (n.plan.serves) net.roofs++; } } }
     return this.nets.get(o) ?? null;
   }
   machinesOf(o) { return this.net(o)?.machines ?? []; }
@@ -226,7 +238,7 @@ export class Power {
     }
     this.lamps.update(dt, pos, far);
     for (const w of this.wires) w.mesh.visible = Math.min(apart(w.a, pos), apart(w.b, pos)) < far;
-    const pace = this.calm ? 0.35 : 1; for (const o of this.list) if (o.rig) { o.group.visible = apart(o, pos) < far + 6; runPump(o, dt, this, this.calm); }
+    const pace = this.calm ? 0.35 : 1; for (const o of this.list) if (o.rig) { o.group.visible = apart(o, pos) < far + 6; runPump(o, dt, this, this.calm); } else if (o.screens && apart(o, pos) < far) runStation(o, n => !!this.busy?.(o, n));
     for (const o of this.list) {
       if (o.rig) continue; o.group.visible = apart(o, pos) < far; if (!o.wheel) continue; o.used -= dt; o.size += ((o.used > 0 ? 1 : 0) - o.size) * (1 - Math.exp(-2.5 * dt)); o.puffs.visible = o.size > 0.03; if (!o.group.visible || !o.puffs.visible) continue;
       o.spin += dt * o.size * 9 * pace; o.wheel.rotation.x = o.spin;

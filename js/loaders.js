@@ -61,14 +61,16 @@ export class Loaders {
     if (at && tool.n) return { into: at.c, kit: at.kit, no: at.kit.fits(at.c, tool.kind) ? null : at.kit.refusal(at.c, tool.kind) };
     const poured = t.poured && Math.hypot(t.x - t.poured.x, t.z - t.poured.z) < 1.2 && tool.n;      // it goes on tipping where it was let go, and doesn't scoop that up again
     if (b && (!at || !tool.n && at.c.kind === 'seeder') && !poured && tool.n < BUCKET.most && (!tool.n || tool.kind === b.kind)) return { scoop: b };
+    const pit = tool.n ? this.bunkers.silos?.pitAt(t.point(0, HEAP), 0.1) : null; if (pit) return { pit, no: this.bunkers.fits(pit, tool.kind) ? null : this.bunkers.refusal(pit) };
     return tool.n ? { ground: true } : null;
   }
   scoop(t, b) { t.task = { scoop: b }; t.poured = null; }
   /** Starts tipping, which goes on until `pour` of the tractor is null. Gives why it can't, or null. */
   tip(t, now) {
     if (now.no) return now.no; if (now.into) { t.pour = { into: now.into, kit: now.kit }; return null; }
+    if (now.pit) { t.pour = { heap: now.pit }; return null; }
     const at = t.point(0, HEAP), walled = this.bunkers.list.find(b => { if (b.pile || !this.bunkers.done(b)) return false; const dx = at.x - b.x, dz = at.z - b.z, c = Math.cos(b.turn), s = Math.sin(b.turn); return Math.abs(dx * c - dz * s) < 1.7 && Math.abs(dx * s + dz * c) < 1.9; });
-    const b = walled ?? this.bunkers.heapAt(at, t.heading, t.tool.kind, 'in front of it', 'Go somewhere else'); if (typeof b === 'string') return b; if (!this.bunkers.fits(b, t.tool.kind)) return this.bunkers.refusal(b);
+    if (!walled && t.raisedUp) return 'Drive down to the ground to tip this'; const b = walled ?? this.bunkers.heapAt(at, t.heading, t.tool.kind, 'in front of it', 'Go somewhere else'); if (typeof b === 'string') return b; if (!this.bunkers.fits(b, t.tool.kind)) return this.bunkers.refusal(b);
     t.pour = { heap: b }; b.held = true; return null;
   }
   /** Lets go: the rest stays in the bucket. */
@@ -86,8 +88,8 @@ export class Loaders {
         if (!more) { t.task = null; if (this.bunkers.list.includes(b)) this.bunkers.settle(); }
         else if (t.arm < 0.03) { t.due = Math.min(12, (t.due ?? 0) + dt * FILL); while (t.due >= 1 && tool.n < BUCKET.most && b.n) { t.due--; tool.kind = this.bunkers.take(b); tool.n++; } }
       } else if (pour) {
-        const { into, kit, heap } = pour, gone = Math.abs(t.speed) > 0.4 || (into ? !kit.list.includes(into) || this.over(t, 0.5)?.c !== into : !this.bunkers.list.includes(heap)), full = !gone && !(into ? kit.fits(into, tool.kind) : this.bunkers.fits(heap, tool.kind));
-        if (gone || full || !tool.n) { if (full && tool.n) say?.(into ? `The ${kit.nameOf(into)} is full` : 'The heap is full'); this.stop(t); if (!tool.n) t.poured = null; }
+        const { into, kit, heap } = pour, gone = Math.abs(t.speed) > 0.4 || (into ? !kit.list.includes(into) || this.over(t, 0.5)?.c !== into : !this.bunkers.stands(heap) || heap.pit && this.bunkers.silos.pitAt(t.point(0, HEAP), 0.4) !== heap), full = !gone && !(into ? kit.fits(into, tool.kind) : this.bunkers.fits(heap, tool.kind));
+        if (gone || full || !tool.n) { if (full && tool.n) say?.(into ? `The ${kit.nameOf(into)} is full` : heap.pit ? this.bunkers.refusal(heap) : 'The heap is full'); this.stop(t); if (!tool.n) t.poured = null; }
         else {
           up = into ? 1 : LOW; lean = Math.abs(t.arm - up) < 0.08 ? DUMP : lean;
           if (t.tip > 0.55 && Math.abs(t.arm - up) < 0.1) {

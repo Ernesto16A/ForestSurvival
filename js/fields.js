@@ -93,6 +93,8 @@ export class Fields {
   hours(f) { return Math.max(1, Math.ceil((1 - this.growth(f)) * RIPEN / 60 / (f.wet === null ? 1 : 2))); }
   /** Water makes it grow twice as fast from then on. Once is enough. */
   dry(f) { return f.at !== null && f.wet === null && !this.ripe(f); }
+  /** Rain at a time waters everything that isn't under a roof. */
+  rain(at, roofed) { for (const f of this.list) if (this.dry(f) && !roofed(f.x, f.z)) { f.wet = Math.max(f.at, at); this.wait = 0; } }
   pour(f) { f.wet = this.now; this.wait = 0; }
   reach(pos) { return pos.y > 1 ? [] : this.list.filter(f => Math.hypot(f.x - pos.x, f.z - pos.z) < 2.3); }
   points(f) { const h = f.at === null ? 0 : CROPS[f.crop].high * (0.2 + 0.8 * this.growth(f)); return (h > 0.3 ? [0.08, h * 0.5, h * 0.9] : [0.08]).map(y => ({ x: f.x, y, z: f.z })); }
