@@ -169,7 +169,7 @@ export class Hoses {
     this.turn(b, what, inBarrel(b.o.kind).n + 1);
   }
   /** What it says when someone looks at one. */
-  about(h) { const what = this.gives(h.a), into = this.text(h.b); return !what || !this.stock(h.a) ? `Hose: nothing comes out of the ${this.nameOf(h.a)}. ${into}` : this.flows(h) ? `Hose: ${LIQUIDS[what].name} is running. ${into}` : `Hose: the ${this.nameOf(h.b)} is full`; }
+  about(h) { const what = this.gives(h.a), into = this.text(h.b); return !what || !this.stock(h.a) ? `Hose: nothing comes out of the ${this.nameOf(h.a)}. ${into}` : this.flows(h) ? `Hose: ${LIQUIDS[what].name} is running. ${into}` : h.b.o?.kind === 'greenhouse' ? `Hose: nothing to water. ${into}` : `Hose: the ${this.nameOf(h.b)} is full`; }
   update(dt, pos, far) {
     if (this.from && !this.there(this.from)) this.from = null; if (!this.list.length) return;
     if ((this.wait -= dt) <= 0) {

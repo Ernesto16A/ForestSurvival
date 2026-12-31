@@ -71,7 +71,7 @@ const PLANTS = { wheat: WHEAT, corn: CORN, carrot: CARROTS, potato: POTATOES }, 
 const frame = (() => { const s = new THREE.Shape([[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].map(p => new THREE.Vector2(...p))), h = new THREE.Path([[-0.44, -0.44], [-0.44, 0.44], [0.44, 0.44], [0.44, -0.44]].map(p => new THREE.Vector2(...p))); s.holes.push(h); const g = new THREE.ShapeGeometry(s); g.rotateX(-Math.PI / 2); return g; })();
 
 /** For how many minutes something has grown until now: twice as many since it was watered. */
-export const grownFor = ({ at, wet }, now) => now - at + (wet == null ? 0 : Math.max(0, now - wet));
+export const grownFor = ({ at, wet, warm }, now) => now - at + (wet == null ? 0 : Math.max(0, now - wet) * (warm ? 2 : 1));      // warm: in a greenhouse, where water makes it grow three times as fast instead of twice
 
 export class Fields {
   constructor(scene, saved) {
@@ -90,11 +90,13 @@ export class Fields {
   /** Whether a seed can go in. */
   ready(f) { return f.at === null && !f.spent; }
   ripe(f) { return f.at !== null && this.growth(f) >= 1; }
-  hours(f) { return Math.max(1, Math.ceil((1 - this.growth(f)) * RIPEN / 60 / (f.wet === null ? 1 : 2))); }
+  hours(f) { return Math.max(1, Math.ceil((1 - this.growth(f)) * RIPEN / 60 / (f.wet === null ? 1 : f.warm ? 3 : 2))); }
   /** Water makes it grow twice as fast from then on. Once is enough. */
   dry(f) { return f.at !== null && f.wet === null && !this.ripe(f); }
   /** Rain at a time waters everything that isn't under a roof. */
   rain(at, roofed) { for (const f of this.list) if (this.dry(f) && !roofed(f.x, f.z)) { f.wet = Math.max(f.at, at); this.wait = 0; } }
+  /** Tells it whether a square is in a greenhouse. What has grown so far stays. known: it was in one when the game was saved. */
+  shelter(f, warm, known) { if (!!f.warm === warm) return; const was = f.at === null ? 0 : grownFor(f, this.now); f.warm = warm; if (f.at !== null && !known) f.at += grownFor(f, this.now) - was; this.wait = 0; }
   pour(f) { f.wet = this.now; this.wait = 0; }
   reach(pos) { return pos.y > 1 ? [] : this.list.filter(f => Math.hypot(f.x - pos.x, f.z - pos.z) < 2.3); }
   points(f) { const h = f.at === null ? 0 : CROPS[f.crop].high * (0.2 + 0.8 * this.growth(f)); return (h > 0.3 ? [0.08, h * 0.5, h * 0.9] : [0.08]).map(y => ({ x: f.x, y, z: f.z })); }
@@ -104,7 +106,7 @@ export class Fields {
   /** The square that the hoe would loosen, for a place the player looks at, with the reason why it can't or null. Gives null when it is a field already, unless that has to be loosened again: then again is true. holes: what was dug and planted. */
   find(at, y, holes) {
     const { x, z } = fit(at.x, at.z, 0, [1, 1]), far = o => Math.hypot(o.x - x, o.z - z); const old = this.map.get(key(x, z)); if (old) return old.spent && y < 0.15 ? { x, z, problem: null, again: true } : null;
-    const problem = y > 0.15 || groundAt(x, z) > 0.05 ? 'Fields only go on open ground' : obstaclesNear(x, z).some(o => !o.cart && !o.truck && (o.low ?? 0) < 1 && far(o) < o.r + CELL * 0.6) || holes.some(o => far(o) < 1) ? 'Something is in the way' : null;
+    const problem = y > 0.15 || groundAt(x, z) > 0.05 ? 'Fields only go on open ground' : obstaclesNear(x, z).some(o => !o.cart && !o.truck && (o.low ?? 0) < 1 && !(o.house && this.bed?.(x, z)) && far(o) < o.r + CELL * 0.6) || holes.some(o => far(o) < 1) ? 'Something is in the way' : null;
     return { x, z, problem };
   }
   show(spot) { const m = this.marker; m.visible = !!spot; if (spot) { m.position.x = spot.x; m.position.z = spot.z; m.material = spot.problem ? BLOCKED : GHOST; } }

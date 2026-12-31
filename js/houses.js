@@ -150,10 +150,21 @@ const STONE = {
     stick: PARTS.roof.make.stick } },
 };
 for (const [form, part] of Object.entries(STONE)) PARTS['stone ' + form] = { ...PARTS[form], ...part };
+// ---------- and in glass, only for the greenhouse ----------
+// A thin frame, with panes in it that are drawn by themselves (panes). The walls reach down to the ground, since there is soil inside instead of foundations.
+const RIM = '#dfe5e2', SOLE = '#9aa3a3', AIR = '#d3efe8', bar = (x, y0, y1, w = 0.06) => [w, y1 - y0, w, x, (y0 + y1) / 2, 0, RIM], beam = (y, w = 0.06, l = 2) => [l, w, w, 0, y, 0, RIM];
+const GLASS = {
+  wall: { name: 'Glass wall', needs: { steel: 1, glass: 2 }, make: { steel: [[bar(-0.97, -BASE, WALL), bar(0.97, -BASE, WALL), [2, 0.42, 0.12, 0, -0.09, 0, SOLE], beam(WALL - 0.03)]], glass: [-0.32, 0.32].map((x, i) => [bar(x, 0.12, WALL, 0.045), beam(i ? 1.75 : 0.92, 0.045)]) }, panes: [[1.9, WALL - 0.18, 0.02, 0, WALL / 2 + 0.05, 0, AIR]] },
+  low: { name: 'Low glass wall', needs: { glass: 1 }, make: { glass: [[bar(-0.97, 0, LOW), bar(0.97, 0, LOW), bar(-0.32, 0, LOW, 0.045), bar(0.32, 0, LOW, 0.045), beam(LOW - 0.03), beam(0.03)]] }, panes: [[1.9, LOW - 0.08, 0.02, 0, LOW / 2, 0, AIR]] },
+  gable: { name: 'Glass gable', needs: { glass: 1 }, make: { glass: [[bar(0.97, 0, RISE), bar(0.32, 0, RISE * 0.66, 0.045), bar(-0.32, 0, RISE * 0.34, 0.045), { points: [[-1, 0], [-0.9, 0], [1, RISE - 0.08], [1, RISE]], thick: 0.06, color: RIM }]] }, panes: [{ points: [[-0.95, 0], [0.97, 0], [0.97, RISE - 0.02]], thick: 0.02, color: AIR }] },
+  roof: { name: 'Glass roof', needs: { glass: 1 }, make: { glass: [[...[-0.97, -0.32, 0.32, 0.97].map((x, i) => onSlope(i % 3 ? 0.045 : 0.07, 0.07, along + 0.02, x, 0.5, 0.05, RIM)), ...[0.02, 0.5, 0.98].map(t => onSlope(2, 0.05, 0.06, 0, t, 0.05, RIM))]] }, panes: [onSlope(1.96, 0.02, along, 0, 0.5, 0.065, AIR)] },
+  floor: { name: 'Glass ridge', needs: { steel: 1, glass: 1 }, make: { steel: [[...[-0.98, 0.98].map(x => [0.08, 0.1, 2, x, 0, 0, RIM])]], glass: [[[2, 0.06, 0.06, 0, 0, 0, RIM], ...[-0.32, 0.32].map(x => [0.045, 0.05, 2, x, 0, 0, RIM])]] }, panes: [[1.94, 0.02, 2, 0, 0.02, 0, AIR]] },
+};
+for (const [form, part] of Object.entries(GLASS)) PARTS['glass ' + form] = { ...PARTS[form], ...part };
 const formOf = key => key.split(' ').at(-1), partOf = p => (p.tar ? 'asphalt ' : p.mat ? p.mat + ' ' : '') + p.type;      // a part keeps its form in type, and in mat what it is made of when it isn't wood
 // These can't be built any more. The ones that stand in a saved game work until they are taken down.
 export const FENCES = ['fence', 'wicket'];      // these have a list of their own
-const RETIRED = ['gate', 'pillar'], menu = keys => keys.filter(k => k !== 'swing' && k !== 'hatch' && k !== 'ramp' && k !== 'stone stairs' && !FENCES.includes(k) && !RETIRED.includes(formOf(k)));      // the gate has a row of its own, since it fits wood and stone
+const RETIRED = ['gate', 'pillar'], menu = keys => keys.filter(k => !k.startsWith('glass ') && k !== 'swing' && k !== 'hatch' && k !== 'ramp' && k !== 'stone stairs' && !FENCES.includes(k) && !RETIRED.includes(formOf(k)));      // the gate has a row of its own, since it fits wood and stone
 export const KINDS = menu(Object.keys(PARTS).filter(k => k === formOf(k))), STONES = menu(Object.keys(PARTS).filter(k => k !== formOf(k))).flatMap(k => k === 'stone door' ? [k, 'leaf'] : [k]);      // the same door fits both
 // A stone foundation that bitumen was poured on. It counts as a stone one everywhere (mat), and has tar as well.
 const TARMAC = ['#3c3e44', '#393b40', '#404248', '#3b3d43'];
@@ -162,7 +173,7 @@ PARTS['asphalt base'] = { ...PARTS['stone base'], name: 'Asphalt foundation', ma
 }) } };
 // The same for a stone floor. Its top stays where it was.
 PARTS['asphalt floor'] = { ...PARTS['stone floor'], name: 'Asphalt floor', make: { ...PARTS['stone floor'].make, stone: PARTS['stone floor'].make.stone.map(([bed, [, high, , , y]], k) => [bed, [2, high, bed[2], 0, y, bed[5], TARMAC[k]]]) } };
-const NOUN = { log: 'log', plank: 'plank', stick: 'stick', stone: 'stone', wool: 'wool', iron: 'iron bar' }, count = (n, k) => `${n} ${NOUN[k]}${n === 1 || k === 'wool' ? '' : 's'}`;
+const NOUN = { log: 'log', plank: 'plank', stick: 'stick', stone: 'stone', wool: 'wool', iron: 'iron bar', steel: 'steel bar', glass: 'glass' }, count = (n, k) => `${n} ${NOUN[k]}${n === 1 || k === 'wool' || k === 'glass' ? '' : 's'}`;
 /** What a part is called and needs, by its kind in the menu, or for a part that stands somewhere by the part itself. */
 export const nameOfPart = type => PARTS[typeof type === 'string' ? type : partOf(type)].name;
 /** times: for so many of them. */
@@ -190,6 +201,7 @@ WINGS.tall = [...wing, ...boards(8, i => [WING.wide / 8 + 0.002, WALL - WING.hig
 const hungShapes = {}, hung = type => hungShapes[type] ??= shape([WINGS[type]]), frames = {}, frame = type => frames[type] ??= shape([type === 'tall' ? [post(-1, 0, WALL, 0.15)] : type === 'swing' ? PARTS.swing.make.plank[0] : PARTS.wicket.make.stick[0]]);      // frame: what stands still of a gate
 /** The glass that can go in a finished window wall, one piece for each: two panes on both sides of the upright. */
 const PANE = shape([[[0.98, 0.92, 0.02, 0, 1.44, 0, '#cfeee6'], [0.1, 0.5, 0.024, -0.3, 1.46, 0, '#ffffff'], [0.05, 0.36, 0.024, -0.19, 1.5, 0, '#ffffff']]]), CLEAR = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true, transparent: true, opacity: 0.34, depthWrite: false });
+const clears = {}, clear = type => type === 'pane' ? PANE : clears[type] ??= shape([PARTS[type].panes]);
 const NONE = {}, whole = type => look(type, PARTS[type].needs, true), empty = type => look(type, NONE, false);
 /** A finished foundation without what is never seen of it: its underside, and the sides that lie against another of its stones. There are hundreds of them in a city. */
 const bared = {}; function bare(type) {
@@ -231,9 +243,9 @@ export class Houses {
     }
     this.settle();
   }
-  join({ type, mat, x, z, level, q = 0, log = 0, plank = 0, stick = 0, stone = 0, open = 0, set, tar, glass }) { const p = { type, ...(mat && { mat }), ...(tar && { tar }), ...(glass && { glass }), ...(set && { set }), x, z, level, q, log, plank, stick, stone, ...(type in HUNG && { open, swing: open }) };      // open: 0, or the side a door is open to, 1 or -1. swing: how far it is on its way
+  join({ type, mat, x, z, level, q = 0, log = 0, plank = 0, stick = 0, stone = 0, steel = 0, open = 0, set, tar, glass }) { const p = { type, ...(mat && { mat }), ...(tar && { tar }), ...(mat === 'glass' ? { glass: glass ?? 0, steel } : glass && { glass }), ...(set && { set }), x, z, level, q, log, plank, stick, stone, ...(type in HUNG && { open, swing: open }) };      // open: 0, or the side a door is open to, 1 or -1. swing: how far it is on its way
     this.list.push(p); this.at.set(keyOf(PARTS[type].slot, x, z, level), p); return p; }
-  save() { return this.list.map(({ type, mat, tar, glass, set, x, z, level, q, log, plank, stick, stone, open, by }) => ({ type, ...(mat && { mat, stone }), ...(tar && { tar }), ...(glass && { glass }), ...(set && { set }), ...(type === 'door' && { bare: true }), x, z, level, q, log, plank, stick, ...(open && !by && { open }) })); }
+  save() { return this.list.map(({ type, mat, tar, glass, steel, set, x, z, level, q, log, plank, stick, stone, open, by }) => ({ type, ...(steel && { steel }), ...(mat && { mat, stone }), ...(tar && { tar }), ...(glass && { glass }), ...(set && { set }), ...(type === 'door' && { bare: true }), x, z, level, q, log, plank, stick, ...(open && !by && { open }) })); }
   has(slot, x, z, level, without) { const p = this.at.get(keyOf(slot, x, z, level)); return p && p !== without ? p : null; }
   /** What kind of floor carries something at a place, as in TOWERS in items.js: 'ground', 'wood', 'stone' or 'asphalt', the weakest one under it. from: how high who puts it there stands. */
   floorAt({ x, z, turn = 0 }, from) {
@@ -271,7 +283,7 @@ export class Houses {
     const { slot } = PARTS[type], onWall = (x, z) => around(x, z).some(([a, b]) => this.under(a, b, level, without)) || corners(x, z).some(([a, b]) => this.has('pillar', a, b, level - 1, without));
     if (slot === 'base') return level === 0;
     if (FENCES.includes(type) && !level) return type === 'wicket' || !sides(x, z).some(([a, b]) => this.slab(a, b, 0)) || !!this.has('wall', x, z, 0); if (type === 'fence') return false;      // one that stands already may stay when a foundation is laid beside it
-    if (slot === 'wall') return !!this.under(x, z, level, without) || sides(x, z).some(([a, b]) => this.slab(a, b, level, without));
+    if (slot === 'wall') return !level && !!this.planted?.(x, z) || !!this.under(x, z, level, without) || sides(x, z).some(([a, b]) => this.slab(a, b, level, without));
     if (slot === 'door') return this.has('wall', x, z, level, without)?.type === 'door';
     if (slot === 'pillar') return level > 0 && !!this.has('pillar', x, z, level - 1, without) || corners(x, z).some(([a, b]) => this.slab(a, b, level, without));
     if (slot === 'stairs') return !!this.slab(x, z, level, without);
@@ -405,7 +417,7 @@ export class Houses {
   /** Takes foundations away that nothing rests on any more. */
   shrink(bases) { this.removeAll(bases.filter(p => !this.list.some(o => o !== p && this.held(o.type, o.x, o.z, o.level) && !this.held(o.type, o.x, o.z, o.level, p)))); }
   /** The parts that were placed together with one, or null once something was brought to one of them. */
-  whole(p) { const all = p.set ? this.list.filter(o => o.set === p.set) : []; return all.length && all.every(o => !(o.log + o.plank + o.stick + o.stone)) ? all : null; }
+  whole(p) { const all = p.set ? this.list.filter(o => o.set === p.set) : []; return all.length && all.every(o => !(o.log + o.plank + o.stick + o.stone + (o.mat === 'glass' ? o.glass + o.steel : 0))) ? all : null; }
   removeAll(parts) { for (const p of parts) { this.undress(p); this.at.delete(keyOf(PARTS[p.type].slot, p.x, p.z, p.level)); this.seeThrough.delete(p); } this.list = this.list.filter(p => !parts.includes(p)); this.settle(); }
 
   // ---------- building ----------
@@ -421,7 +433,7 @@ export class Houses {
     if ((slot === 'base' || slot === 'floor') && this.done(p) && (things.some(o => inside(o) && Math.abs(o.y - y) < 1.2) || slot === 'base' && obstaclesNear(p.x, p.z).some(o => !o.house && inside(o)))) return 'Clear what stands on it first';
     return null;
   }
-  remove(p) { this.undress(p); this.list.splice(this.list.indexOf(p), 1); this.at.delete(keyOf(PARTS[p.type].slot, p.x, p.z, p.level)); this.seeThrough.delete(p); this.settle(); return { ...Object.fromEntries(Object.keys(PARTS[partOf(p)].needs).map(k => [k, p[k]])), ...(p.glass && { glass: 1 }) }; }
+  remove(p) { this.undress(p); this.list.splice(this.list.indexOf(p), 1); this.at.delete(keyOf(PARTS[p.type].slot, p.x, p.z, p.level)); this.seeThrough.delete(p); this.settle(); return { ...Object.fromEntries(Object.keys(PARTS[partOf(p)].needs).map(k => [k, p[k]])), ...(p.glass && p.mat !== 'glass' && { glass: 1 }) }; }
   /** The finished window walls within reach that have no glass yet, where the glass goes in them, and putting it in. */
   bareWindows(pos) { return this.reach(pos, true).filter(p => p.type === 'window' && !p.glass); }
   panePoints(p) { const y = this.foot(p); return [1.15, 1.45, 1.75].flatMap(u => [-0.35, 0, 0.35].map(d => ({ x: p.x + (odd(p.x) ? d : 0), y: y + u, z: p.z + (odd(p.x) ? 0 : d) }))); }
@@ -636,7 +648,7 @@ export class Houses {
     const sets = new Map(), put = (type, state, p) => { const k = type + state; if (!sets.has(k)) sets.set(k, { type, state, list: [] }); sets.get(k).list.push(p); };
     for (const p of this.list) {
       this.undress(p); const key = partOf(p), open = key === 'swing' && this.column(p).some(o => o.level > p.level), n = Object.keys(PARTS[key].needs).reduce((s, k) => s + p[k], 0);      // open: a gate with one above that opens along with it has no beam over it
-      if (this.done(p)) { const state = this.seeThrough.has(p) ? 'sheer' : 'whole'; put(open ? 'tall' : key, state, p); if (p.type === 'base' && p.mat) put('block', 'shade', p); if (p.glass) put('pane', 'clear', p); if (key === 'swing' || key === 'wicket') put((open ? 'tall' : key) + ' wing', state, p); } else if (!n) put(key, 'ghost', p);
+      if (this.done(p)) { const state = this.seeThrough.has(p) ? 'sheer' : 'whole'; put(open ? 'tall' : key, state, p); if (p.type === 'base' && p.mat) put('block', 'shade', p); if (p.mat === 'glass') put(key, 'clear', p); else if (p.glass) put('pane', 'clear', p); if (key === 'swing' || key === 'wicket') put((open ? 'tall' : key) + ' wing', state, p); } else if (!n) put(key, 'ghost', p);
       else p.meshes = [true, false].map(real => { const m = new THREE.Mesh(look(key, p, real), real ? solid : GHOST); m.castShadow = m.receiveShadow = real; this.pose(p, m); m.updateMatrix(); this.group.add(m); return m; });
     }
     this.leaves = this.list.filter(p => p.type in HUNG && this.done(p));
@@ -646,7 +658,7 @@ export class Houses {
       let m = this.pools.get(k);
       if (!m || m.instanceMatrix.count < list.length) {
         if (m) { this.group.remove(m); m.dispose(); }
-        m = new THREE.InstancedMesh(state === 'clear' ? PANE : state === 'shade' ? BLOCK : state === 'ghost' ? empty(type) : type === 'leaf' ? hung('leaf') : type.endsWith(' wing') ? hung(type.split(' ')[0]) : type === 'swing' || type === 'wicket' || type === 'tall' ? frame(type) : type.endsWith('base') && state === 'whole' ? bare(type) : whole(type), state === 'clear' ? CLEAR : state === 'shade' ? UNSEEN : state === 'ghost' ? GHOST : state === 'sheer' ? sheer : solid, Math.max(16, list.length * 2)); m.castShadow = state !== 'ghost' && state !== 'clear' && !(state === 'whole' && /(stone|asphalt) base/.test(type)); m.receiveShadow = state === 'whole'; this.pools.set(k, m); this.group.add(m);
+        m = new THREE.InstancedMesh(state === 'clear' ? clear(type) : state === 'shade' ? BLOCK : state === 'ghost' ? empty(type) : type === 'leaf' ? hung('leaf') : type.endsWith(' wing') ? hung(type.split(' ')[0]) : type === 'swing' || type === 'wicket' || type === 'tall' ? frame(type) : type.endsWith('base') && state === 'whole' ? bare(type) : whole(type), state === 'clear' ? CLEAR : state === 'shade' ? UNSEEN : state === 'ghost' ? GHOST : state === 'sheer' ? sheer : solid, Math.max(16, list.length * 2)); m.castShadow = state !== 'ghost' && state !== 'clear' && !(state === 'whole' && /(stone|asphalt) base/.test(type)); m.receiveShadow = state === 'whole'; this.pools.set(k, m); this.group.add(m);
       }
       if ((type === 'leaf' || type.endsWith(' wing')) && state !== 'ghost') { m.frustumCulled = false; list.forEach((p, i) => { p.leaf = [m, i]; this.hang(p, m, i); }); m.count = list.length; m.visible = m.instanceMatrix.needsUpdate = true; continue; }
       list.forEach((p, i) => { this.pose(p, o); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }); m.count = list.length; m.visible = true; m.instanceMatrix.needsUpdate = true; m.computeBoundingSphere();
@@ -749,12 +761,20 @@ export const BARNS = (() => {
     for (const z of [-6, 0]) { for (const x of [-2, 2]) add('gable', x, z, 1, x < 0 ? 0 : 2); add('low', 0, z, 1, 0); } for (const z of run) for (const x of [-3, 3]) add('fence', x, z, 0, 1);
     Object.assign(coop, { size: [6, 12], walls: [3, -6, 0], run: xs.flatMap(x => run.map(z => [x, z])), troughs: [['food', -2.5, -2.5, QUARTER], ['water', 2.5, -2.5, QUARTER]] });
   }
-  return { barn, coop };
+  // The greenhouse, all of glass: stone foundations only in the aisle, soil for the fields on both sides (run), a pitched roof with a flat ridge.
+  const greenhouse = plan('Greenhouse'), G = 'glass';
+  {
+    const { add } = greenhouse, xs = [-4, -2, 0, 2, 4], top = a => 1 + (4 - a) / 6;
+    for (const z of xs) { add('base', 0, z, 0, 0, S); for (const x of [-5, 5]) add('wall', x, z, 0, 1, G); for (const x of xs) add(x ? 'roof' : 'floor', x, z, top(Math.abs(x)), !x ? 0 : x < 0 ? 1 : 3, G); }
+    for (const z of [5, -5]) for (const x of xs) { if (x) add('wall', x, z, 0, 0, G); else add('swing', 0, z, 0, 0); for (let l = 1; l < top(Math.abs(x)) - 0.1; l += 1 / 3) add('low', x, z, l, 0, G); if (x) add('gable', x, z, top(Math.abs(x)), x < 0 ? 0 : 2, G); }
+    Object.assign(greenhouse, { size: [10, 10], walls: [5, -5, 5], run: xs.filter(x => x).flatMap(x => xs.map(z => [x, z])), troughs: [] });
+  }
+  return { barn, coop, greenhouse };
 })();
 /** What a preset needs in all, beds and tool racks included. bed, rack: what one of them takes. mat: 'stone', or left out for wood. bases: the kinds of its foundations, 'base' or 'stone base', one for each that has to be built. */
 export function needsOfHome({ parts, beds, racks }, mat, bed, rack, bases = []) {
   const sum = {}; for (const needs of [...bases.map(type => PARTS[type].needs), ...parts.filter(([form]) => form !== 'base').map(([form, , , , , own = form === 'leaf' ? undefined : mat]) => PARTS[(own ? own + ' ' : '') + form].needs), ...beds.map(() => bed), ...racks.map(() => rack)]) for (const k in needs) sum[k] = (sum[k] ?? 0) + needs[k];
-  return ['stone', 'log', 'plank', 'stick', 'wool', 'iron'].filter(k => sum[k]).map(k => count(sum[k], k)).join(', ');
+  return ['stone', 'log', 'plank', 'stick', 'wool', 'iron', 'glass', 'steel'].filter(k => sum[k]).map(k => count(sum[k], k)).join(', ');
 }
 /** Where the parts, beds and racks of a preset come: x, z, turn: its middle. */
 export function placeHome(plan, x, z, turn) {
